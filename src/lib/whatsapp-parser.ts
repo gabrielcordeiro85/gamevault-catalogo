@@ -7,6 +7,7 @@ import {
   deriveFallbackTitle,
   extractContextMetadata,
   isNoiseOrConversationalLine,
+  isYouTubeUrl,
   normalizeUrl,
   scoreTitleQuality,
 } from "./url-utils";
@@ -306,6 +307,10 @@ function buildEntriesFromMessages(messages: RawMessage[]): {
       // Strict localBlock before this URL only (never fall back to trailing text after URL)
       const localBlock = msg.text.slice(prevEnd, matchStart).trim();
       const cleanedUrl = stripTrailingPunctuation(rawMatch);
+
+      if (isYouTubeUrl(cleanedUrl)) {
+        continue;
+      }
 
       let normalized: string;
       try {

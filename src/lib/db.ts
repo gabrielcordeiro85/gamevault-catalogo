@@ -16,6 +16,14 @@ import type {
   MetadataStatus,
   SourceType,
 } from "./types";
+import { isYouTubeUrl } from "./url-utils";
+
+const YOUTUBE_EXCLUDE_SQL =
+  "(LOWER(url) NOT LIKE '%youtube.com%' AND LOWER(url) NOT LIKE '%youtu.be%' AND LOWER(url) NOT LIKE '%youtube-nocookie.com%' AND LOWER(COALESCE(site_name, '')) != 'youtube')";
+
+function isHiddenYouTubeItem(item: Pick<CatalogItem, "url" | "site_name">): boolean {
+  return isYouTubeUrl(item.url) || item.site_name.trim().toLowerCase() === "youtube";
+}
 
 const require = createRequire(import.meta.url);
 
@@ -511,7 +519,7 @@ class SqliteCatalogRepository implements CatalogRepository {
   }
 
   async listItems(params: CatalogQueryParams): Promise<ListItemsResult> {
-    const where: string[] = [];
+    const where: string[] = [YOUTUBE_EXCLUDE_SQL];
     const args: unknown[] = [];
 
     if (params.q && params.q.trim()) {
@@ -578,7 +586,7 @@ class SqliteCatalogRepository implements CatalogRepository {
 
     const lightRows = this.db
       .prepare(
-        `SELECT status, is_favorite, metadata_status, link_status, broken_reports, category, platform, sender, source_type, tags FROM catalog_items`
+        `SELECT status, is_favorite, metadata_status, link_status, broken_reports, category, platform, sender, source_type, tags FROM catalog_items WHERE ${YOUTUBE_EXCLUDE_SQL}`
       )
       .all() as Array<Record<string, unknown>>;
 
@@ -934,7 +942,7 @@ class SqliteCatalogRepository implements CatalogRepository {
 
     const rows = this.db
       .prepare(
-        `SELECT * FROM catalog_items WHERE id != ? AND (${clauses.join(" OR ")}) ORDER BY LOWER(title) ASC LIMIT ?`
+        `SELECT * FROM catalog_items WHERE id != ? AND ${YOUTUBE_EXCLUDE_SQL} AND (${clauses.join(" OR ")}) ORDER BY LOWER(title) ASC LIMIT ?`
       )
       .all(...args, safeLimit) as Array<Record<string, unknown>>;
     return rows.map(mapRowToItem);
@@ -1087,7 +1095,7 @@ class PostgresCatalogRepository implements CatalogRepository {
 
   async listItems(params: CatalogQueryParams): Promise<ListItemsResult> {
     await this.ensureInit();
-    const where: string[] = [];
+    const where: string[] = [YOUTUBE_EXCLUDE_SQL];
     const args: unknown[] = [];
     let idx = 1;
 
@@ -1153,7 +1161,7 @@ class PostgresCatalogRepository implements CatalogRepository {
         [...args, limit, offset]
       ),
       this.pool.query(
-        `SELECT status, is_favorite, metadata_status, link_status, broken_reports, category, platform, sender, source_type, tags FROM catalog_items`
+        `SELECT status, is_favorite, metadata_status, link_status, broken_reports, category, platform, sender, source_type, tags FROM catalog_items WHERE ${YOUTUBE_EXCLUDE_SQL}`
       ),
     ]);
 
@@ -1488,7 +1496,7 @@ class PostgresCatalogRepository implements CatalogRepository {
     if (clauses.length === 0) return [];
 
     const res = await this.pool.query(
-      `SELECT * FROM catalog_items WHERE id != $1 AND (${clauses.join(" OR ")}) ORDER BY LOWER(title) ASC LIMIT $${idx}`,
+      `SELECT * FROM catalog_items WHERE id != $1 AND ${YOUTUBE_EXCLUDE_SQL} AND (${clauses.join(" OR ")}) ORDER BY LOWER(title) ASC LIMIT $${idx}`,
       [...args, safeLimit]
     );
     return res.rows.map(mapRowToItem);
@@ -1665,10 +1673,11 @@ class BlobCatalogRepository implements CatalogRepository {
 
   async listItems(params: CatalogQueryParams): Promise<ListItemsResult> {
     const all = await this.loadAll();
+    const visibleAll = all.filter((item) => !isHiddenYouTubeItem(item));
     const q = params.q?.trim().toLowerCase() ?? "";
     const tagTarget = params.tag?.trim().toLowerCase() ?? "";
 
-    const filtered = all.filter((item) => {
+    const filtered = visibleAll.filter((item) => {
       if (q) {
         const hay = [
           item.title,
@@ -1732,7 +1741,7 @@ class BlobCatalogRepository implements CatalogRepository {
       limit,
       hasMore: offset + paged.length < sorted.length,
       facets: buildFacetsFromLightRows(
-        all as unknown as Array<Record<string, unknown>>
+        visibleAll as unknown as Array<Record<string, unknown>>
       ),
     };
   }
@@ -1965,7 +1974,7 @@ class BlobCatalogRepository implements CatalogRepository {
     const safeLimit = Math.min(Math.max(1, limit), 20);
     return all
       .filter((other) => {
-        if (other.id === item.id) return false;
+        if (other.id === item.id || isHiddenYouTubeItem(other)) return false;
         const sameMessage =
           Boolean(item.sender && item.sent_at) &&
           other.sender === item.sender &&

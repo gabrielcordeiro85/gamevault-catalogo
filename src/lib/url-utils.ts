@@ -50,6 +50,22 @@ export function extractSteamAppId(urlObj: URL): string | undefined {
   return undefined;
 }
 
+export function isYouTubeUrl(rawUrl: string): boolean {
+  try {
+    const parsed = new URL(rawUrl.trim());
+    const host = parsed.hostname.toLowerCase().replace(/^www\./, "");
+    return (
+      host === "youtu.be" ||
+      host === "youtube.com" ||
+      host.endsWith(".youtube.com") ||
+      host === "youtube-nocookie.com" ||
+      host.endsWith(".youtube-nocookie.com")
+    );
+  } catch {
+    return /(?:youtube\.com|youtu\.be|youtube-nocookie\.com)/i.test(rawUrl);
+  }
+}
+
 export function normalizeUrl(rawUrl: string): string {
   const trimmed = rawUrl.trim();
   const parsed = new URL(trimmed);

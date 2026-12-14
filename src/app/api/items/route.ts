@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
+import { consolidateEntries, detectAddonInfo } from "@/lib/addon-grouper";
 import { requireAdmin } from "@/lib/admin-auth";
-import { getDb } from "@/lib/db";
+import { type CreateCatalogItemInput, getDb } from "@/lib/db";
 import { fetchUrlMetadata } from "@/lib/metadata";
 import type { ItemStatus, SortOption } from "@/lib/types";
 import {
@@ -133,7 +134,7 @@ export async function POST(request: NextRequest) {
         ctx.hashHint
       );
 
-    const item = await db.createItem({
+    const candidateInput: CreateCatalogItemInput = {
       url: rawUrl,
       normalized_url: normalizedUrl,
       title,
@@ -164,7 +165,49 @@ export async function POST(request: NextRequest) {
         : body.image_url || body.description
           ? "manual"
           : "pending",
-    });
+    };
+
+    if (detectAddonInfo(title)) {
+      const existingItems = await db.listAllItems();
+      const pendingId = "__pending_addon__";
+      const result = consolidateEntries([
+        ...existingItems,
+        {
+          id: pendingId,
+          url: candidateInput.url,
+          normalized_url: candidateInput.normalized_url,
+          title: candidateInput.title,
+          platform: candidateInput.platform ?? "Multiplataforma",
+          tags: candidateInput.tags ?? [],
+          extra_links: [],
+          sender: candidateInput.sender ?? null,
+          sent_at: candidateInput.sent_at ?? null,
+          title_id: candidateInput.title_id ?? null,
+          file_size: candidateInput.file_size,
+        },
+      ]);
+
+      if (result.absorbedIds.includes(pendingId) && result.changedParents.length > 0) {
+        const parent = result.changedParents[0];
+        if (parent.id) {
+          const updatedParent = await db.updateItem(parent.id, {
+            title: parent.title,
+            platform: parent.platform,
+            title_id: parent.title_id,
+            tags: parent.tags,
+            extra_links: parent.extra_links,
+          });
+          if (updatedParent) {
+            return NextResponse.json(
+              { item: updatedParent, mergedIntoParent: true },
+              { status: 201 }
+            );
+          }
+        }
+      }
+    }
+
+    const item = await db.createItem(candidateInput);
 
     return NextResponse.json({ item }, { status: 201 });
   } catch (err) {

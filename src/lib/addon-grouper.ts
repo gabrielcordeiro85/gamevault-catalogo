@@ -45,17 +45,20 @@ const VERSION_OR_NOISE_REST_RE =
   /^(?:v?\d+(?:\.\d+)*|\[?fix|patch|ps[345]|pkg|fpkg|\d+\s*(?:dlcs?|x)|para\s+ativa|ativa[cç][aã]o|em\s+pkg|\(pkg\))/i;
 
 const EXPLICIT_SUFFIX_RE =
-  /^(.+?)\s*(?:—|–|-|\|)\s*(?:-\s*)?(dlcs?(?:\s+unlocker|\s+pack|\s+para\s+ativa[cç][aã]o)?|update(?:\s*v?[\d.]+.*)?|atualiza[cç][aã]o.*|patch(?:\s*v?[\d.]+.*)?|backport.*|fix.*|dublagem.*|tradu[cç][aã]o.*)$/i;
+  /^(.+?)\s*(?:—|–|-|\|)\s*(?:-\s*)?(dlcs?(?:\s+unlocker|\s+pack|\s+para\s+ativa[cç][aã]o)?|update(?:\s*v?[\d.]+.*)?|atualiza[cç][aã]o.*|patch(?:\s*v?[\d.]+.*)?|back\s*-?\s*por[tk].*|fix.*|dublagem.*|tradu[cç][aã]o.*)$/i;
 
 const EXPLICIT_PREFIX_RE =
-  /^(dlcs?|update(?:\s*v?[\d.]+)?|atualiza[cç][aã]o|patch(?:\s*v?[\d.]+)?|backport(?:\s*[\d.x+]+)?|fix(?:\s*[\d.x+]+)?|dublagem|tradu[cç][aã]o)\s*(?:—|–|-|:)\s*(.+)$/i;
+  /^(dlcs?|update(?:\s*v?[\d.]+)?|atualiza[cç][aã]o|patch(?:\s*v?[\d.]+)?|back\s*-?\s*por[tk](?:ing)?(?:\s*[\d.x+]+)?|fix(?:\s*[\d.x+]+)?|dublagem|tradu[cç][aã]o)\s*(?:—|–|-|:)\s*(.+)$/i;
 
 const EMBEDDED_UNLOCKER_RE = /^(.+?)\s+(?:v?[\d.]+\s+)?(dlc\s*unlocke?r?.*)$/i;
+
+const EMBEDDED_BACKPORT_RE =
+  /^(.+?)\s+(?:\(?(?:v?[\d.]+\s+)?(back\s*-?\s*por[tk](?:ing)?(?:\s*(?:v?[\d.x+]+|ps[345]|fix))?)\)?)$/i;
 
 function classifyAddonKeyword(raw: string): ExtraLinkKind {
   const lower = raw.toLowerCase();
   if (/\bdlcs?\b/.test(lower)) return "dlc";
-  if (/\b(?:backport|fix)\b/.test(lower)) return "backport";
+  if (/\b(?:back\s*-?\s*por[tk](?:ing)?|fix)\b/.test(lower)) return "backport";
   if (/\b(?:dublagem|tradu[cç][aã]o|dub)\b/.test(lower)) return "dub";
   if (/\bpatch\b/.test(lower)) return "patch";
   if (/\b(?:update|atualiza[cç][aã]o)\b/.test(lower)) return "update";
@@ -94,11 +97,12 @@ export function detectAddonInfo(title: string): AddonInfo | null {
     return null;
   }
 
-  // Exclude full game packages that only mention "ALL DLCs" inline (unless explicitly suffixed/prefixed)
+  // Exclude full game packages that only mention "ALL DLCs" or "+ Backport" inline (unless explicitly suffixed/prefixed)
   if (
-    /\ball\s+dlcs?\b/i.test(trimmed) &&
-    !/^(?:dlcs?\b)/i.test(trimmed) &&
-    !/[—–|-]\s*dlcs?\s*$/i.test(trimmed)
+    (/\ball\s+dlcs?\b/i.test(trimmed) ||
+      /(?:\+|com|with|já\s+com|ja\s+com)\s+back\s*-?\s*por[tk]\b/i.test(trimmed)) &&
+    !/^(?:dlcs?|back\s*-?\s*por[tk]\b)/i.test(trimmed) &&
+    !/[—–|-]\s*(?:dlcs?|back\s*-?\s*por[tk])\s*$/i.test(trimmed)
   ) {
     return null;
   }
@@ -154,6 +158,21 @@ export function detectAddonInfo(title: string): AddonInfo | null {
     };
   }
 
+  // 3b. Embedded Backport: "Silent Hill f Backport", "Silent Hill f (BackPork)"
+  const backportMatch = trimmed.match(EMBEDDED_BACKPORT_RE);
+  if (backportMatch) {
+    const cleaned = cleanBaseHint(
+      backportMatch[1].replace(/\b(?:USA|EUR|JPN|PS4|PS5|PS3|PC)\b/gi, " ")
+    );
+    if (cleaned) {
+      return {
+        kind: "backport",
+        addonLabel: trimmed,
+        baseNameHint: cleaned,
+      };
+    }
+  }
+
   // 4. Standalone / unnamed addon titles
   if (
     /^(?:update|atualiza[cç][aã]o|patch|2°?\s*link\s*patch|update\s+patch)\b/i.test(
@@ -167,7 +186,7 @@ export function detectAddonInfo(title: string): AddonInfo | null {
     };
   }
 
-  if (/^(?:backport|fix)\b/i.test(trimmed)) {
+  if (/^(?:back\s*-?\s*por[tk](?:ing)?|fix)\b/i.test(trimmed)) {
     return {
       kind: "backport",
       addonLabel: trimmed,
@@ -439,14 +458,18 @@ export function consolidateEntries<T extends AddonMergeable>(
       }
     }
 
-    if (targetBaseIdx === null && addon.sender && addon.sent_at) {
+    if (targetBaseIdx === null && addon.sent_at) {
       const addonMs = Date.parse(addon.sent_at);
       if (!Number.isNaN(addonMs)) {
+        const windowMs = addon.sender ? 300_000 : 900_000;
         const nearbyBases = baseIndices.filter((bi) => {
           const b = working[bi];
-          if (b.sender !== addon.sender || !b.sent_at) return false;
+          if ((b.sender ?? null) !== (addon.sender ?? null) || !b.sent_at) {
+            return false;
+          }
+          if (!isPlatformCompatible(b.platform, addon.platform)) return false;
           const bMs = Date.parse(b.sent_at);
-          return !Number.isNaN(bMs) && Math.abs(addonMs - bMs) <= 300_000;
+          return !Number.isNaN(bMs) && Math.abs(addonMs - bMs) <= windowMs;
         });
 
         if (info.baseNameHint && nearbyBases.length > 0) {
@@ -460,11 +483,21 @@ export function consolidateEntries<T extends AddonMergeable>(
             }
           }
           targetBaseIdx = bestIdx;
-        } else if (
-          nearbyBases.length === 1 &&
-          (!info.baseNameHint || isGenericBaseTitle(working[nearbyBases[0]].title))
-        ) {
+        } else if (nearbyBases.length === 1) {
           targetBaseIdx = nearbyBases[0];
+        } else if (!info.baseNameHint && nearbyBases.length > 1) {
+          let bestPrecedingIdx: number | null = null;
+          let bestPrecedingMs = -Infinity;
+          for (const bi of nearbyBases) {
+            const bMs = Date.parse(working[bi].sent_at!);
+            if (bMs <= addonMs && bMs > bestPrecedingMs) {
+              bestPrecedingMs = bMs;
+              bestPrecedingIdx = bi;
+            }
+          }
+          if (bestPrecedingIdx !== null) {
+            targetBaseIdx = bestPrecedingIdx;
+          }
         }
       }
     }
