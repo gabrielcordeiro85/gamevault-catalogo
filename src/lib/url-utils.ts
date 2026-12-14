@@ -1,0 +1,875 @@
+import type { SourceType } from "./types";
+
+const TRACKING_PARAMS = new Set([
+  "fbclid",
+  "gclid",
+  "dclid",
+  "msclkid",
+  "mc_cid",
+  "mc_eid",
+  "si",
+  "igsh",
+  "igshid",
+  "ref",
+  "ref_src",
+  "snr",
+  "curator_clanid",
+  "l",
+  "cc",
+  "pli",
+  "usp",
+]);
+
+export interface UrlClassification {
+  source_type: SourceType;
+  site_name: string;
+  category: string;
+  platform: string;
+  suggestedTags: string[];
+  steamAppId?: string;
+}
+
+export interface ContextMetadata {
+  titleId: string | null;
+  fileSize: string | null;
+  detectedPlatform: string | null;
+  detectedTags: string[];
+  hashHint: string | null;
+}
+
+export function extractSteamAppId(urlObj: URL): string | undefined {
+  const host = urlObj.hostname.replace(/^www\./, "").toLowerCase();
+  if (host === "store.steampowered.com" || host === "steamcommunity.com") {
+    const match = urlObj.pathname.match(/\/app\/(\d+)/i);
+    if (match) return match[1];
+  }
+  if (host === "s.team") {
+    const match = urlObj.pathname.match(/^\/a\/(\d+)/i);
+    if (match) return match[1];
+  }
+  return undefined;
+}
+
+export function normalizeUrl(rawUrl: string): string {
+  const trimmed = rawUrl.trim();
+  const parsed = new URL(trimmed);
+
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+    throw new Error("Apenas URLs http ou https são suportadas.");
+  }
+
+  const steamAppId = extractSteamAppId(parsed);
+  if (steamAppId) {
+    return `https://store.steampowered.com/app/${steamAppId}`;
+  }
+
+  parsed.hostname = parsed.hostname.toLowerCase().replace(/^www\./, "");
+
+  if (parsed.hostname === "youtu.be") {
+    const videoId = parsed.pathname.replace(/^\/+/, "").split("/")[0];
+    if (videoId) {
+      return `https://www.youtube.com/watch?v=${videoId}`;
+    }
+  }
+  if (parsed.hostname === "youtube.com" || parsed.hostname === "m.youtube.com") {
+    const v = parsed.searchParams.get("v");
+    if (v && parsed.pathname === "/watch") {
+      return `https://www.youtube.com/watch?v=${v}`;
+    }
+  }
+
+  const preservedHash = parsed.hash && parsed.hash !== "#" ? parsed.hash : "";
+  parsed.hash = "";
+
+  const keptParams: Array<[string, string]> = [];
+  parsed.searchParams.forEach((value, key) => {
+    const lower = key.toLowerCase();
+    if (lower.startsWith("utm_") || TRACKING_PARAMS.has(lower)) {
+      return;
+    }
+    keptParams.push([key, value]);
+  });
+
+  keptParams.sort((a, b) => a[0].localeCompare(b[0]));
+  parsed.search = "";
+  for (const [k, v] of keptParams) {
+    parsed.searchParams.append(k, v);
+  }
+
+  let result = parsed.toString();
+  if (parsed.pathname !== "/" && !parsed.search && result.endsWith("/")) {
+    result = result.slice(0, -1);
+  }
+  return `${result}${preservedHash}`;
+}
+
+export function classifyUrl(rawUrl: string): UrlClassification {
+  let urlObj: URL;
+  try {
+    urlObj = new URL(rawUrl);
+  } catch {
+    return {
+      source_type: "other",
+      site_name: "Link",
+      category: "Outro",
+      platform: "Outro",
+      suggestedTags: [],
+    };
+  }
+
+  const host = urlObj.hostname.toLowerCase().replace(/^www\./, "");
+  const path = urlObj.pathname.toLowerCase();
+  const steamAppId = extractSteamAppId(urlObj);
+
+  if (
+    host === "store.steampowered.com" ||
+    host === "steamcommunity.com" ||
+    host === "s.team"
+  ) {
+    return {
+      source_type: "steam",
+      site_name: "Steam",
+      category: "Jogo",
+      platform: "PC / Steam",
+      suggestedTags: ["steam"],
+      steamAppId,
+    };
+  }
+
+  if (host.endsWith("epicgames.com")) {
+    return {
+      source_type: "epic",
+      site_name: "Epic Games",
+      category: "Jogo",
+      platform: "PC / Epic",
+      suggestedTags: ["epic-games"],
+    };
+  }
+
+  if (host === "itch.io" || host.endsWith(".itch.io")) {
+    return {
+      source_type: "itch",
+      site_name: "itch.io",
+      category: "Indie",
+      platform: "PC",
+      suggestedTags: ["indie", "itch.io"],
+    };
+  }
+
+  if (host === "gog.com" || host.endsWith(".gog.com")) {
+    return {
+      source_type: "gog",
+      site_name: "GOG",
+      category: "Jogo",
+      platform: "PC",
+      suggestedTags: ["gog", "drm-free"],
+    };
+  }
+
+  if (host === "nuuvem.com" || host.endsWith(".nuuvem.com")) {
+    return {
+      source_type: "nuuvem",
+      site_name: "Nuuvem",
+      category: "Promoção",
+      platform: "PC",
+      suggestedTags: ["nuuvem"],
+    };
+  }
+
+  if (
+    host === "lojacanalhenriquelouro.vercel.app" ||
+    host === "henriquelouroyt.store"
+  ) {
+    return {
+      source_type: "playstation",
+      site_name: "Loja HL Games",
+      category: "Loja / Catálogo",
+      platform: "PS5",
+      suggestedTags: ["hl-games", "loja"],
+    };
+  }
+
+  if (host === "catalog.gfs-dlps.workers.dev") {
+    return {
+      source_type: "playstation",
+      site_name: "Catálogo DLPS",
+      category: "Loja / Catálogo",
+      platform: "PS5",
+      suggestedTags: ["dlps", "catalogo"],
+    };
+  }
+
+  if (host === "dlpsgame.com" || host.endsWith(".dlpsgame.com")) {
+    return {
+      source_type: "playstation",
+      site_name: "DLPSGame",
+      category: "Download / ROM",
+      platform: "PS5",
+      suggestedTags: ["dlpsgame"],
+    };
+  }
+
+  if (host === "superpsx.com" || host.endsWith(".superpsx.com")) {
+    return {
+      source_type: "playstation",
+      site_name: "SuperPSX",
+      category: "Download / ROM",
+      platform: "PS4",
+      suggestedTags: ["superpsx"],
+    };
+  }
+
+  if (host === "pspkg.com" || host.endsWith(".pspkg.com")) {
+    return {
+      source_type: "playstation",
+      site_name: "PSPKG",
+      category: "Download / ROM",
+      platform: "PS4",
+      suggestedTags: ["pspkg", "pkg"],
+    };
+  }
+
+  if (host === "downloadgameps3.net" || host.endsWith(".downloadgameps3.net")) {
+    return {
+      source_type: "playstation",
+      site_name: "DownloadGamePS3",
+      category: "Download / ROM",
+      platform: "PS3",
+      suggestedTags: ["ps3"],
+    };
+  }
+
+  if (host === "pippo26442999.github.io") {
+    return {
+      source_type: "playstation",
+      site_name: "Pippo Catalog",
+      category: "Loja / Catálogo",
+      platform: "PS5",
+      suggestedTags: ["pippo"],
+    };
+  }
+
+  if (host.includes("playstation.com")) {
+    return {
+      source_type: "playstation",
+      site_name: "PlayStation",
+      category: "Jogo",
+      platform: "PS5",
+      suggestedTags: ["playstation"],
+    };
+  }
+
+  if (host === "xbox.com" || host.endsWith(".xbox.com")) {
+    return {
+      source_type: "xbox",
+      site_name: "Xbox",
+      category: "Jogo",
+      platform: "Xbox",
+      suggestedTags: ["xbox"],
+    };
+  }
+
+  if (host === "ziperto.com" || host.endsWith(".ziperto.com")) {
+    return {
+      source_type: "nintendo",
+      site_name: "Ziperto",
+      category: "Download / ROM",
+      platform: "Nintendo Switch",
+      suggestedTags: ["switch", "rom"],
+    };
+  }
+
+  if (host.includes("nintendo.com") || host.includes("nintendo.pt")) {
+    return {
+      source_type: "nintendo",
+      site_name: "Nintendo",
+      category: "Jogo",
+      platform: "Nintendo Switch",
+      suggestedTags: ["nintendo"],
+    };
+  }
+
+  if (host === "romspure.cc" || host === "coolrom.com" || host.endsWith(".coolrom.com")) {
+    return {
+      source_type: "download",
+      site_name: host.includes("romspure") ? "RomsPure" : "CoolROM",
+      category: "Download / ROM",
+      platform: "Emulador / Retrô",
+      suggestedTags: ["rom", "emulador"],
+    };
+  }
+
+  if (host === "play.google.com" || host === "apps.apple.com") {
+    return {
+      source_type: "other",
+      site_name: host === "play.google.com" ? "Google Play" : "App Store",
+      category: "Jogo",
+      platform: "Mobile",
+      suggestedTags: ["mobile"],
+    };
+  }
+
+  const hosterMap: Array<[string, string]> = [
+    ["vikingfile.com", "VikingFile"],
+    ["vik1ngf1le.online", "VikingFile"],
+    ["vik1ngfile.site", "VikingFile"],
+    ["akirabox.to", "AkiraBox"],
+    ["akirabox.com", "AkiraBox"],
+    ["filecrypt.cc", "FileCrypt"],
+    ["datanodes.to", "DataNodes"],
+    ["rootz.so", "Rootz"],
+    ["1024tera.com", "TeraBox"],
+    ["terabox.com", "TeraBox"],
+    ["mocha.my", "Mocha"],
+    ["transfer.it", "Transfer.it"],
+    ["link-vault.org", "Link-Vault"],
+    ["gamedrive.org", "GameDrive"],
+    ["drive.google.com", "Google Drive"],
+    ["docs.google.com", "Google Docs"],
+    ["mega.nz", "MEGA"],
+    ["mediafire.com", "MediaFire"],
+    ["1fichier.com", "1fichier"],
+    ["pixeldrain.com", "Pixeldrain"],
+    ["gofile.io", "GoFile"],
+    ["buzzheavier.com", "Buzzheavier"],
+    ["krakenfiles.com", "KrakenFiles"],
+    ["archive.org", "Internet Archive"],
+    ["vimm.net", "Vimm's Lair"],
+    ["cdromance.org", "CDRomance"],
+    ["myrient.erista.me", "Myrient"],
+  ];
+
+  const matchedHoster = hosterMap.find(
+    ([domain]) => host === domain || host.endsWith(`.${domain}`)
+  );
+  if (
+    matchedHoster ||
+    host.includes("fitgirl-repacks") ||
+    host.includes("dodi-repacks")
+  ) {
+    return {
+      source_type: "download",
+      site_name: matchedHoster ? matchedHoster[1] : capitalizeHost(host),
+      category: "Download / ROM",
+      platform: "Multiplataforma",
+      suggestedTags: ["download"],
+    };
+  }
+
+  if (
+    host === "youtube.com" ||
+    host === "m.youtube.com" ||
+    host === "youtu.be" ||
+    host === "twitch.tv" ||
+    host === "clips.twitch.tv"
+  ) {
+    return {
+      source_type: "video",
+      site_name: host.includes("twitch") ? "Twitch" : "YouTube",
+      category: "Vídeo / Gameplay",
+      platform: "Multiplataforma",
+      suggestedTags: [host.includes("twitch") ? "twitch" : "youtube"],
+    };
+  }
+
+  if (
+    host === "pelando.com.br" ||
+    host === "promobit.com.br" ||
+    host === "gg.deals" ||
+    host === "isthereanydeal.com" ||
+    host === "steamdb.info" ||
+    host === "dekudeals.com"
+  ) {
+    const promoNames: Record<string, string> = {
+      "pelando.com.br": "Pelando",
+      "promobit.com.br": "Promobit",
+      "gg.deals": "GG.deals",
+      "isthereanydeal.com": "IsThereAnyDeal",
+      "steamdb.info": "SteamDB",
+      "dekudeals.com": "Deku Deals",
+    };
+    return {
+      source_type: "promo",
+      site_name: promoNames[host] ?? capitalizeHost(host),
+      category: "Promoção",
+      platform: host === "dekudeals.com" ? "Nintendo Switch" : "PC",
+      suggestedTags: ["promocao"],
+    };
+  }
+
+  if (
+    host === "nexusmods.com" ||
+    host === "modrinth.com" ||
+    host === "curseforge.com" ||
+    host === "github.com"
+  ) {
+    return {
+      source_type: "other",
+      site_name: capitalizeHost(host),
+      category: "Mod / Ferramenta",
+      platform: "PC",
+      suggestedTags: host === "github.com" ? ["github"] : ["mods"],
+    };
+  }
+
+  if (
+    host === "chat.whatsapp.com" ||
+    host === "t.me" ||
+    host === "discord.gg" ||
+    (host === "discord.com" && path.startsWith("/invite"))
+  ) {
+    const label =
+      host === "chat.whatsapp.com"
+        ? "WhatsApp"
+        : host === "t.me"
+          ? "Telegram"
+          : "Discord";
+    return {
+      source_type: "other",
+      site_name: label,
+      category: "Grupo / Comunidade",
+      platform: "Multiplataforma",
+      suggestedTags: ["grupo", label.toLowerCase()],
+    };
+  }
+
+  if (host === "x.com" || host === "twitter.com") {
+    return {
+      source_type: "other",
+      site_name: "X / Twitter",
+      category: "Notícia / Guia",
+      platform: "Multiplataforma",
+      suggestedTags: ["social"],
+    };
+  }
+
+  if (path.includes("/game") || path.includes("/jogos")) {
+    return {
+      source_type: "other",
+      site_name: capitalizeHost(host),
+      category: "Jogo",
+      platform: "Multiplataforma",
+      suggestedTags: [],
+    };
+  }
+
+  return {
+    source_type: "other",
+    site_name: capitalizeHost(host),
+    category: "Outro",
+    platform: "Multiplataforma",
+    suggestedTags: [],
+  };
+}
+
+function capitalizeHost(host: string): string {
+  const parts = host.split(".");
+  const main = parts.length >= 2 ? parts[parts.length - 2] : parts[0];
+  if (!main) return host;
+  return main.charAt(0).toUpperCase() + main.slice(1);
+}
+
+const TITLE_ID_RE =
+  /\b(PPSA\d{5}|CUSA\d{5}|BLUS\d{5}|BLES\d{5}|NPUB\d{5}|NPEB\d{5}|BCUS\d{5}|BCES\d{5})\b/i;
+
+export function extractContextMetadata(
+  text: string,
+  rawUrl: string
+): ContextMetadata {
+  let decodedUrl = rawUrl;
+  try {
+    decodedUrl = decodeURIComponent(rawUrl);
+  } catch {
+    // keep rawUrl if malformed percent-encoding
+  }
+  const combined = `${text}\n${rawUrl}\n${decodedUrl}`;
+
+  const titleIdMatch = combined.match(TITLE_ID_RE);
+  const titleId = titleIdMatch ? titleIdMatch[1].toUpperCase() : null;
+
+  let fileSize: string | null = null;
+  const labeledSize = combined.match(
+    /(?:tamanho|size)\s*[:\-]\s*([\d.,]+\s*(?:GB|MB|TB))/i
+  );
+  if (labeledSize) {
+    fileSize = labeledSize[1].replace(/\s+/g, " ").toUpperCase();
+  } else {
+    const bareSize = combined.match(/\b(\d+(?:[.,]\d+)?\s*(?:GB|TB))\b/i);
+    if (bareSize) {
+      fileSize = bareSize[1].replace(/\s+/g, " ").toUpperCase();
+    }
+  }
+
+  let detectedPlatform: string | null = null;
+  if (
+    (titleId && titleId.startsWith("PPSA")) ||
+    /\b(?:ps5|dualsense|shadowmount|etahen)\b/i.test(combined)
+  ) {
+    detectedPlatform = "PS5";
+  } else if (
+    (titleId && titleId.startsWith("CUSA")) ||
+    /\bps4\b/i.test(combined)
+  ) {
+    detectedPlatform = "PS4";
+  } else if (
+    (titleId && /^(?:BLUS|BLES|NPUB|NPEB|BCUS|BCES)/.test(titleId)) ||
+    /\bps3\b/i.test(combined)
+  ) {
+    detectedPlatform = "PS3";
+  } else if (/\b(?:switch|nsp|xci)\b/i.test(combined)) {
+    detectedPlatform = "Nintendo Switch";
+  } else if (/\b(?:android|apk)\b/i.test(combined)) {
+    detectedPlatform = "Mobile";
+  }
+
+  const tagPatterns: Array<[RegExp, string]> = [
+    [/\bps5\b|PPSA\d{5}/i, "ps5"],
+    [/\bps4\b|CUSA\d{5}/i, "ps4"],
+    [/\bps3\b|(?:BLUS|BLES|NPUB|NPEB)\d{5}/i, "ps3"],
+    [/\bswitch\b|\bnsp\b|\bxci\b/i, "switch"],
+    [/\bfpkg\b/i, "fpkg"],
+    [/\bpkg\b/i, "pkg"],
+    [/dublad[oa]|brazilian portuguese|pt[\s-]?br/i, "pt-br"],
+    [/tradu[çc][ãa]o|traduzid[oa]/i, "traducao"],
+    [/\bdlc[s]?\b/i, "dlc"],
+    [/\bhomebrew\b/i, "homebrew"],
+    [/\bbackport\b|\bbp\b/i, "backport"],
+    [/\bpatch\b|\bregfix\b|\bupdate\b/i, "patch"],
+  ];
+
+  const detectedTags: string[] = [];
+  for (const [re, tag] of tagPatterns) {
+    if (re.test(combined) && !detectedTags.includes(tag)) {
+      detectedTags.push(tag);
+    }
+  }
+
+  let hashHint: string | null = null;
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.hash && parsed.hash.length > 1) {
+      const rawHash = decodeURIComponent(parsed.hash.slice(1)).trim();
+      const cleanedHash = rawHash
+        .replace(/^!/, "")
+        .replace(/\.(?:pkg|rar|zip|7z|iso|nsp|xci|apk)$/i, "");
+      if (
+        cleanedHash.length >= 2 &&
+        cleanedHash.length <= 40 &&
+        !/^[a-f0-9]{18,}$/i.test(cleanedHash) &&
+        !/^game=/i.test(cleanedHash) &&
+        !/^folder$/i.test(cleanedHash)
+      ) {
+        hashHint = cleanedHash;
+      }
+    }
+  } catch {
+    // ignore
+  }
+
+  return {
+    titleId,
+    fileSize,
+    detectedPlatform,
+    detectedTags,
+    hashHint,
+  };
+}
+
+export function cleanMessageText(text: string): string {
+  return text
+    .replace(/\[Encaminhada\]/gi, " ")
+    .replace(
+      /<(?:imagem ocultada|vídeo omitido|figurinha omitida|mídia oculta|media omitted)>/gi,
+      " "
+    )
+    .replace(/@\u2068[^\u2069]+\u2069/g, " ")
+    .replace(/@all\b/gi, " ")
+    .replace(/https?:\/\/\S+/gi, " ")
+    .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\uFE0F]/gu, " ")
+    .replace(/\uFFFD/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/^[-–—:•*|\s]+|[-–—:•*|\s]+$/g, "");
+}
+
+const GENERIC_PART_RE =
+  /^(?:jogo|game|pkg|pkg para executar o jogo|regfix|dlc|dlcs|update|patch|dump|fpkg|link|links|baixar|download|parte\s*\d+|part\s*\d+|\d+°?\s*link(?:\s+patch(?:\s+pkg)?)?|link da vers[ãa]o.*|vers[ãa]o original|vers[ãa]o\s+ps5.*)$/i;
+
+const BARE_LINK_WORD_RE = /^(?:link|links|baixar|download)$/i;
+
+const NOISE_OR_CHAT_PATTERNS: RegExp[] = [
+  /^(?:lista\s+de\b|pacot[ãa]o\b|atualiza[çc][ãa]o\b|em\s+prepara[çc][ãa]o\b|em\s+breve\b|observa[çc][ãa]o\b|caso\s+seja\s+solicitada|bom\s+jogo|aproveitem|novos\s+ports|refeito\b|leia\s+o\s+modo)/i,
+  /^(?:dlpsgame|superpsx|vikingfile|akirabox|mediafire|filecrypt|datanodes|1fichier|gofile|pixeldrain|mega|google\s*drive|rootz|terabox|pspkg|link-vault)(?:\.(?:com|to|cc|so|nz|org))?$/i,
+  /^(?:title\s*id|id|tamanho|size|formato|[áa]udio|audio|legendas|idioma|icones|[íi]cones|regi[ãa]o|firmware(?:\s+necess[áa]rio)?|rede|cr[ée]ditos|senha)\s*[:\-]/i,
+  /^(?:sem\s+a\s+necessidade\b|tempo\s+de\s+prepara[çc][ãa]o\b)/i,
+  /^(?:a[ií]\s+irm[ãa]o|se\s+algu[eé]m\s+quiser|link\s+sem\s+an[úu]ncios|fala,?\s*galera|boa\s+tarde|bom\s+dia|boa\s+noite|obrigad[oa]|valeu|vlw|t[aá]\s+na\s+m[aã]o|segue\b|olha\b|em\s+geral\b|galera\s+baixei|ser[áa]\s+que|mano\s+n[ãa]o|quem\s+quiser|t[aá]\s+a[ií]|aqui\s+est[aá]|baixe\s+aqui|link\s+aqui|esse\s+aqui|mandei\s+a[ií]|tmj\b|show\b|top\b)/i,
+  /^[-_=*~•.\s]+$/,
+  /^https?:\/\//i,
+];
+
+export function isNoiseOrConversationalLine(line: string): boolean {
+  const trimmed = line.trim();
+  if (trimmed.length < 2) return true;
+  return NOISE_OR_CHAT_PATTERNS.some((re) => re.test(trimmed));
+}
+
+const ARCHIVE_EXT_RE = /\.(?:pkg|rar|zip|7z|iso|nsp|xci|apk)$/i;
+
+export function extractFilenameTitle(rawUrl: string): string | null {
+  try {
+    const urlObj = new URL(rawUrl);
+    const segments = urlObj.pathname
+      .split("/")
+      .map((s) => s.trim())
+      .filter(Boolean);
+
+    const lastSeg = segments[segments.length - 1] ?? "";
+    const secondLast = segments.length >= 2 ? segments[segments.length - 2] : "";
+
+    let candidate =
+      lastSeg.toLowerCase() === "file" && secondLast ? secondLast : lastSeg;
+
+    if (
+      (!candidate || /^[A-Za-z0-9]{6,14}$/.test(candidate)) &&
+      urlObj.hash.length > 2
+    ) {
+      const hashPart = urlObj.hash.slice(1).replace(/^!/, "");
+      if (ARCHIVE_EXT_RE.test(hashPart)) {
+        candidate = hashPart;
+      }
+    }
+
+    if (!candidate) return null;
+    const decoded = decodeURIComponent(candidate).trim();
+    if (/^(?:file|download|view|edit|watch|folder|share|index|link)$/i.test(decoded)) {
+      return null;
+    }
+    if (/^[0-9A-Fa-f]{8,}\.html?$/i.test(decoded)) {
+      return null;
+    }
+    if (/^[A-Za-z0-9_-]{6,22}$/.test(decoded) && !ARCHIVE_EXT_RE.test(decoded)) {
+      return null;
+    }
+
+    const hasArchiveExt = ARCHIVE_EXT_RE.test(decoded);
+    const wordTokens = decoded
+      .replace(/\.[a-z0-9]{2,5}$/i, "")
+      .split(/[\s_+\-.]+/)
+      .filter((t) => t.length >= 2);
+
+    if (!hasArchiveExt && wordTokens.length < 2) {
+      return null;
+    }
+
+    const cleaned = decoded
+      .replace(ARCHIVE_EXT_RE, "")
+      .replace(/\.(?:html|htm|php)$/i, "")
+      .replace(/\[(?:SPSX|PSPKG\.com|DLPSGAME|Telegram[^\]]*)\]/gi, " ")
+      .replace(/\b(?:A0\d{3}|V0\d{3}|RJF|MJL|romhunter|BKP\d\.xx|EUR|USA)\b/gi, " ")
+      .replace(/\(BKP[^)]*\)/gi, " ")
+      .replace(/[_+]+/g, " ")
+      .replace(/(?<=[a-zA-Z])\.(?=[a-zA-Z])/g, " ")
+      .replace(/\s*-\s*/g, " - ")
+      .replace(/\s+/g, " ")
+      .trim()
+      .replace(/^[-–—\s]+|[-–—\s]+$/g, "");
+
+    if (cleaned.length < 3 || isNoiseOrConversationalLine(cleaned)) {
+      return null;
+    }
+
+    return cleaned.length > 100 ? `${cleaned.slice(0, 97).trim()}...` : cleaned;
+  } catch {
+    return null;
+  }
+}
+
+export function scoreTitleQuality(title: string, siteName: string): number {
+  const t = title.trim();
+  if (t.length < 3) return 5;
+  if (t === `${siteName} — Link` || t.toLowerCase() === siteName.toLowerCase()) {
+    return 10;
+  }
+  if (isNoiseOrConversationalLine(t)) return 15;
+  if (t.length > 90) return 30;
+  if (GENERIC_PART_RE.test(t)) return 35;
+  return 80 + (/[A-Za-zÀ-ÿ]{3,}/.test(t) ? 10 : 0);
+}
+
+export function deriveFallbackTitle(
+  rawUrl: string,
+  localBlock?: string,
+  messageHeader?: string,
+  hashHint?: string | null,
+  prevMessageHint?: string
+): string {
+  const classified = classifyUrl(rawUrl);
+  const filenameTitle = extractFilenameTitle(rawUrl);
+
+  if (localBlock) {
+    const gameMatches = Array.from(
+      localBlock.matchAll(/(?:^|\n)[^A-Za-z0-9\n]*(?:Game|Jogo)\s*:\s*(.+)/gi)
+    );
+    const lastGameMatch = gameMatches[gameMatches.length - 1];
+    if (lastGameMatch && lastGameMatch[1]) {
+      const candidate = cleanMessageText(lastGameMatch[1]);
+      if (candidate.length >= 2 && !isNoiseOrConversationalLine(candidate)) {
+        return candidate.slice(0, 100);
+      }
+    }
+
+    const validLines = localBlock
+      .split(/\n/)
+      .map((l) => cleanMessageText(l))
+      .filter((l) => !isNoiseOrConversationalLine(l));
+
+    const closestLine = validLines[validLines.length - 1];
+    if (closestLine) {
+      if (GENERIC_PART_RE.test(closestLine)) {
+        if (filenameTitle) {
+          return filenameTitle;
+        }
+        if (messageHeader && !isNoiseOrConversationalLine(messageHeader)) {
+          if (BARE_LINK_WORD_RE.test(closestLine)) {
+            return messageHeader.length > 100
+              ? `${messageHeader.slice(0, 97).trim()}...`
+              : messageHeader;
+          }
+          const merged = `${messageHeader} — ${closestLine}`;
+          return merged.length > 100 ? `${merged.slice(0, 97).trim()}...` : merged;
+        }
+      } else {
+        const strippedGamePrefix = closestLine.replace(/^(?:Game|Jogo)\s*:\s*/i, "").trim();
+        const finalLine = strippedGamePrefix || closestLine;
+        return finalLine.length > 100
+          ? `${finalLine.slice(0, 97).trim()}...`
+          : finalLine;
+      }
+    }
+  }
+
+  if (filenameTitle) {
+    return filenameTitle;
+  }
+
+  if (hashHint && hashHint.length >= 3) {
+    if (
+      messageHeader &&
+      !isNoiseOrConversationalLine(messageHeader) &&
+      !messageHeader.toLowerCase().includes(hashHint.toLowerCase())
+    ) {
+      return `${messageHeader} (${hashHint})`.slice(0, 100);
+    }
+    return `${hashHint} (${classified.site_name})`;
+  }
+
+  if (messageHeader && !isNoiseOrConversationalLine(messageHeader)) {
+    return messageHeader.length > 100
+      ? `${messageHeader.slice(0, 97).trim()}...`
+      : messageHeader;
+  }
+
+  if (prevMessageHint && !isNoiseOrConversationalLine(prevMessageHint)) {
+    return prevMessageHint.length > 100
+      ? `${prevMessageHint.slice(0, 97).trim()}...`
+      : prevMessageHint;
+  }
+
+  try {
+    const urlObj = new URL(rawUrl);
+    const segments = urlObj.pathname
+      .split("/")
+      .map((s) => s.trim())
+      .filter(Boolean);
+
+    const steamSlugIdx = segments.findIndex((s) => /^\d+$/.test(s));
+    if (
+      classified.source_type === "steam" &&
+      steamSlugIdx >= 0 &&
+      segments[steamSlugIdx + 1]
+    ) {
+      return humanizeSlug(segments[steamSlugIdx + 1]);
+    }
+
+    const lastMeaningful = [...segments]
+      .reverse()
+      .find(
+        (s) =>
+          s.length > 2 &&
+          !/^(view|edit|download|watch|file|folder|share|mobile|p|s|f|d|c|category|post)$/i.test(
+            s
+          ) &&
+          !/^[A-Za-z0-9_-]{6,}(?:\.html?)?$/i.test(s)
+      );
+
+    if (lastMeaningful) {
+      const humanized = humanizeSlug(lastMeaningful);
+      if (humanized.length >= 3 && !isNoiseOrConversationalLine(humanized)) {
+        return `${humanized} (${classified.site_name})`;
+      }
+    }
+  } catch {
+    // ignore URL parsing errors
+  }
+
+  return `${classified.site_name} — Link`;
+}
+
+function humanizeSlug(slug: string): string {
+  try {
+    return decodeURIComponent(slug)
+      .replace(/\.(html|htm|php|zip|rar|7z|exe|apk|pkg)$/i, "")
+      .replace(/[_-]+/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+  } catch {
+    return slug.replace(/[_-]+/g, " ").trim();
+  }
+}
+
+export function isSafePublicUrl(rawUrl: string): boolean {
+  let urlObj: URL;
+  try {
+    urlObj = new URL(rawUrl);
+  } catch {
+    return false;
+  }
+
+  if (urlObj.protocol !== "http:" && urlObj.protocol !== "https:") {
+    return false;
+  }
+
+  const host = urlObj.hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  if (!host || host === "localhost" || host.endsWith(".local")) {
+    return false;
+  }
+
+  if (
+    host === "::1" ||
+    host === "::" ||
+    host.startsWith("fc") ||
+    host.startsWith("fd") ||
+    host.startsWith("fe80")
+  ) {
+    return false;
+  }
+
+  const ipv4Match = host.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+  if (ipv4Match) {
+    const octets = ipv4Match.slice(1).map(Number);
+    if (octets.some((o) => o < 0 || o > 255)) return false;
+    const [a, b] = octets;
+    if (
+      a === 0 ||
+      a === 10 ||
+      a === 127 ||
+      (a === 169 && b === 254) ||
+      (a === 172 && b >= 16 && b <= 31) ||
+      (a === 192 && b === 168)
+    ) {
+      return false;
+    }
+  }
+
+  return true;
+}
