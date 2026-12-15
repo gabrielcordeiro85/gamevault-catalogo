@@ -106,6 +106,11 @@ const AD_OR_PROPAGANDA_HOSTS = [
   "amzn.to",
   "aliexpress.com",
   "s.click.aliexpress.com",
+  "nexusmods.com",
+  "modrinth.com",
+  "curseforge.com",
+  "gamebanana.com",
+  "moddb.com",
 ];
 
 export function isTwitterUrl(rawUrl: string): boolean {

@@ -44,24 +44,35 @@ const CATALOG_EXCLUDE_SQL = [
   "LOWER(url) NOT LIKE '%meli.la%'",
   "LOWER(url) NOT LIKE '%shopee.com%'",
   "LOWER(url) NOT LIKE '%amzn.to%'",
-  "LOWER(COALESCE(site_name, '')) NOT IN ('youtube', 'x / twitter', 'twitter', 'x')",
+  "LOWER(url) NOT LIKE '%nexusmods.com%'",
+  "LOWER(url) NOT LIKE '%modrinth.com%'",
+  "LOWER(url) NOT LIKE '%curseforge.com%'",
+  "LOWER(url) NOT LIKE '%gamebanana.com%'",
+  "LOWER(url) NOT LIKE '%moddb.com%'",
+  "LOWER(COALESCE(site_name, '')) NOT IN ('youtube', 'x / twitter', 'twitter', 'x', 'nexusmods', 'modrinth', 'curseforge')",
   "LOWER(COALESCE(category, '')) != 'notícia / guia'",
+  "NOT (LOWER(COALESCE(category, '')) = 'mod / ferramenta' AND LOWER(COALESCE(platform, '')) = 'pc')",
 ].join(" AND ")
   .replace(/^/, "(")
   .concat(")");
 
 function isHiddenCatalogItem(
-  item: Pick<CatalogItem, "url" | "site_name" | "category">
+  item: Pick<CatalogItem, "url" | "site_name" | "category" | "platform">
 ): boolean {
   const site = item.site_name.trim().toLowerCase();
   const category = (item.category ?? "").trim().toLowerCase();
+  const platform = (item.platform ?? "").trim().toLowerCase();
   return (
     isExcludedCatalogUrl(item.url) ||
     category === "notícia / guia" ||
+    (category === "mod / ferramenta" && platform === "pc") ||
     site === "youtube" ||
     site === "x / twitter" ||
     site === "twitter" ||
-    site === "x"
+    site === "x" ||
+    site === "nexusmods" ||
+    site === "modrinth" ||
+    site === "curseforge"
   );
 }
 
