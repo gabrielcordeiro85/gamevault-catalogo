@@ -801,7 +801,8 @@ const NOISE_OR_CHAT_PATTERNS: RegExp[] = [
   /^(?:mensagem\s+apagada|esta\s+mensagem\s+foi\s+apagada|this\s+message\s+was\s+deleted|aguardando\s+mensagem)/i,
   /^(?:algu[eé]m|qual|onde|como|quando|por\s*que|pq|cad[eê]|ser[aá]|j[aá]\s+saiu|tem|funciona|pega|roda)\b.*\?\s*$/i,
   /^(?:por[eé]m|mas\s+(?:a\s+vers[ãa]o|o\s+jogo|esse|aqui)|ent[aã]o|na\s+verdade|pelo\s+menos|pior\s+que)\b/i,
-  /\b(?:tava\s+bugad[oa]|tenta\s+baixar|se\s+funciona\s+pra\s+voc[eê]|avisa\s+(?:a[ií]|aqui|n[oó]s)|pra\s+mim\s+tava|baixei\s+essa)\b/i,
+  /^(?:tem\s+os\b|se\s+for\b|essa\s+vers[ãa]o\b|melhor\s+.+\s+j[aá]\s+feito|d[aá]\s+uma\s+segurada|preciso\s+testar|t[oô]\s+upando|algu[eé]m\s+lembra)\b/i,
+  /\b(?:tava\s+bugad[oa]|tenta\s+baixar|se\s+funciona\s+pra\s+voc[eê]|avisa\s+(?:a[ií]|aqui|n[oó]s)|pra\s+mim\s+tava|baixei\s+essa|na\s+minha\s+opn)\b/i,
   /^[-_=*~•.\s]+$/,
   /^https?:\/\//i,
 ];
@@ -810,13 +811,14 @@ export function isNoiseOrConversationalLine(line: string): boolean {
   const trimmed = line.trim();
   if (trimmed.length < 2) return true;
   if (NOISE_OR_CHAT_PATTERNS.some((re) => re.test(trimmed))) return true;
-  // Multi-word questions ending with '?' are almost always chat, not game titles
-  if (/\?\s*$/.test(trimmed) && trimmed.split(/\s+/).length >= 3) return true;
-  // Long Portuguese conversational sentences (8+ words with casual pronouns/verbs)
+  // Multi-word questions (ending with '?' or containing '?' with 5+ words) are chat, not game titles
   const words = trimmed.split(/\s+/).filter(Boolean);
+  if (/\?\s*$/.test(trimmed) && words.length >= 3) return true;
+  if (trimmed.includes("?") && words.length >= 5) return true;
+  // Long Portuguese conversational sentences (8+ words with casual pronouns/verbs)
   if (
     words.length >= 8 &&
-    /\b(?:eu|voc[eê]|pra|tava|baixei|tenta|avisa|funciona|bugad[oa]|por[eé]m|porque|aqui)\b/i.test(
+    /\b(?:eu|voc[eê]|pra|tava|baixei|tenta|avisa|funciona|bugad[oa]|por[eé]m|porque|aqui|upando|testar|vers[ãa]o)\b/i.test(
       trimmed
     )
   ) {
@@ -867,7 +869,15 @@ export function cleanGameTitle(rawTitle: string): string {
   const trimmed = rawTitle.trim();
   if (!trimmed) return "";
 
-  const stripped = trimmed
+  let working = trimmed;
+  // Convert hyphenated slug titles like "resident - evil - 7 - biohazard - ps4 - download - free" into spaces
+  if ((working.match(/\s+-\s+/g) ?? []).length >= 3) {
+    working = working.replace(/\s+-\s+/g, " ");
+  } else if (!working.includes(" ") && (working.match(/-/g) ?? []).length >= 2) {
+    working = working.replace(/-/g, " ");
+  }
+
+  const stripped = working
     .replace(/\b(?:PS[45]?JBPINAS|JBPINAS)\b/gi, " ")
     .replace(/\bMK\s*11\b/gi, "Mortal Kombat 11")
     .replace(/\bMK\s*1\b/gi, "Mortal Kombat 1")
@@ -912,7 +922,8 @@ export function cleanGameTitle(rawTitle: string): string {
     .replace(/[-–—\s]*\bv\d{1,2}\.\d{2,3}(?:\.\d{3})?\b/gi, " ")
     .replace(/[-–—\s]*\b(?:\d\.xx|BP\d\.xx)\b/gi, " ")
     .replace(/[-–—\s]*\b\d+(?:[.,]\d+)?\s*(?:GB|MB|TB)\b/gi, " ")
-    .replace(/[-–—\s]*\b(?:Compressed|exfat|ffpkg|fpkg|zstd|lz4|OPOISSO893|DUPLEX)\b/gi, " ")
+    .replace(/[-–—\s]*\b(?:Compressed|exfat|ffpkg|fpkg|zstd|lz4|OPOISSO893|DUPLEX|download|free)\b/gi, " ")
+    .replace(/[-–—\s]+\b(?:ps4|ps5|ps3)\b(?=\s|$)/gi, " ")
     .replace(/[-–—\s]+\bGame\b(?=\s|$)/gi, " ")
     .replace(/[-–—\s]*\b[A-Z]{3,5}\d{5}\b/g, " ")
     .replace(/[-–—\s]*\bV\d+\b/gi, " ")
@@ -1042,6 +1053,7 @@ export function looksLikeRawFilename(title: string): boolean {
     /\b(?:PS5JBPINAS|MKONE0+|Compressed|FPKG)\b/i.test(t) ||
     /\b\d+(?:[.,]\d+)?\s*(?:GB|MB|TB)\b/i.test(t) ||
     /^[A-Z0-9]{2,5}$/.test(t) ||
+    (t.match(/\s+-\s+/g) ?? []).length >= 3 ||
     (t.includes("_") && !t.includes(" "))
   );
 }
