@@ -1,4 +1,3 @@
-import { put } from "@vercel/blob";
 import { isGenericHosterTitle, isNoiseOrConversationalLine, isTitleIdOnlyTitle } from "./url-utils";
 
 const ABBREVIATION_MAP: Array<[RegExp, string]> = [
@@ -167,52 +166,9 @@ async function searchWikipediaCover(query: string): Promise<string | null> {
   }
 }
 
-async function persistCoverToBlob(
-  imageUrl: string,
-  itemKey: string
-): Promise<string | null> {
-  const token = process.env.BLOB_READ_WRITE_TOKEN?.trim();
-  if (!token) return null;
-
-  try {
-    const res = await fetch(imageUrl, {
-      signal: AbortSignal.timeout(6000),
-      headers: {
-        "User-Agent":
-          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/126.0.0.0 Safari/537.36",
-      },
-    });
-    if (!res.ok) return null;
-    const contentType = res.headers.get("content-type")?.toLowerCase() ?? "";
-    if (!contentType.startsWith("image/")) return null;
-
-    const buffer = await res.arrayBuffer();
-    if (buffer.byteLength < 1024 || buffer.byteLength > 4 * 1024 * 1024) {
-      return null;
-    }
-
-    const ext = contentType.includes("png")
-      ? "png"
-      : contentType.includes("webp")
-        ? "webp"
-        : "jpg";
-    const safeKey = itemKey.replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 64);
-
-    const blob = await put(`covers/${safeKey}.${ext}`, buffer, {
-      access: "public",
-      addRandomSuffix: true,
-      contentType,
-      token,
-    });
-    return blob.url;
-  } catch {
-    return null;
-  }
-}
-
 export async function findAndStoreGameCover(
   rawTitle: string,
-  itemKey?: string
+  _itemKey?: string
 ): Promise<string | null> {
   const trimmed = rawTitle.trim();
   if (
@@ -229,14 +185,5 @@ export async function findAndStoreGameCover(
   const query = cleanSearchTitle(trimmed);
   if (query.length < 3) return null;
 
-  const remoteUrl =
-    (await searchSteamCover(query)) ?? (await searchWikipediaCover(query));
-  if (!remoteUrl) return null;
-
-  if (itemKey) {
-    const storedUrl = await persistCoverToBlob(remoteUrl, itemKey);
-    if (storedUrl) return storedUrl;
-  }
-
-  return remoteUrl;
+  return (await searchSteamCover(query)) ?? (await searchWikipediaCover(query));
 }
