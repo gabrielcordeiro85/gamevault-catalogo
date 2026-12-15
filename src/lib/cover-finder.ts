@@ -119,13 +119,38 @@ async function searchSteamCover(query: string): Promise<string | null> {
     const match = candidates[0];
     if (!match?.id) return null;
 
+    // Fetch exact hashed header_image from Steam appdetails (newer games return a 1.4KB blank placeholder on unhashed header.jpg)
+    try {
+      const detailsRes = await fetch(
+        `https://store.steampowered.com/api/appdetails?appids=${match.id}`,
+        {
+          signal: AbortSignal.timeout(4500),
+          headers: {
+            "User-Agent":
+              "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/126.0.0.0 Safari/537.36",
+          },
+        }
+      );
+      if (detailsRes.ok) {
+        const detailsJson = (await detailsRes.json()) as Record<
+          string,
+          { success?: boolean; data?: { header_image?: string } }
+        >;
+        const headerImg = detailsJson[String(match.id)]?.data?.header_image;
+        if (headerImg) return headerImg;
+      }
+    } catch {
+      // fall through to unhashed header check
+    }
+
     const headerUrl = `https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/${match.id}/header.jpg`;
     try {
       const headRes = await fetch(headerUrl, {
         method: "HEAD",
         signal: AbortSignal.timeout(4000),
       });
-      if (headRes.ok) return headerUrl;
+      const len = Number(headRes.headers.get("content-length") ?? "0");
+      if (headRes.ok && (len === 0 || len > 5000)) return headerUrl;
     } catch {
       // fall back to tiny_image below
     }
