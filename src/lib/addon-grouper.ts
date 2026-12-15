@@ -11,6 +11,8 @@ export interface AddonMergeable {
   url: string;
   normalized_url?: string;
   title: string;
+  site_name?: string;
+  image_url?: string | null;
   platform: string;
   tags: string[];
   extra_links: ExtraLink[];
@@ -703,6 +705,103 @@ export function consolidateEntries<T extends AddonMergeable>(
       parentTitle: parent.title,
       kind: info.kind,
     });
+  }
+
+  // 3. Group duplicate entries of the same game into alternative sources ("mirror")
+  const normalizeDuplicateKey = (title: string): string | null => {
+    const cleaned = title
+      .toLowerCase()
+      .replace(/\[[^\]]*\]/g, " ")
+      .replace(/\([^)]*\)/g, " ")
+      .replace(/\b(?:opoiss?o893|duplex|game|compressed|fpkg|pkg|v\d+(?:\.\d+)*)\b/gi, " ")
+      .replace(/[^a-z0-9]+/g, " ")
+      .trim();
+    if (cleaned.length < 4 || /^\d+$/.test(cleaned)) return null;
+    if (/^(?:link|download|arquivo|file|part\s*\d+)$/.test(cleaned)) return null;
+    return cleaned;
+  };
+
+  const remainingBases = baseIndices.filter((bi) => !absorbedIndices.has(bi));
+  const dupGroups = new Map<string, number[]>();
+
+  for (const bi of remainingBases) {
+    const item = working[bi];
+    if (isGenericBaseTitle(item.title)) continue;
+    const platKey = item.platform.toLowerCase();
+    const tidKey = item.title_id ? item.title_id.trim().toUpperCase() : "";
+    const titleKey = normalizeDuplicateKey(item.title);
+
+    const groupKey = tidKey
+      ? `tid:${tidKey}|plat:${platKey}`
+      : titleKey
+        ? `title:${titleKey}|plat:${platKey}`
+        : null;
+
+    if (!groupKey) continue;
+    const arr = dupGroups.get(groupKey) ?? [];
+    arr.push(bi);
+    dupGroups.set(groupKey, arr);
+  }
+
+  for (const group of dupGroups.values()) {
+    if (group.length < 2) continue;
+    group.sort((aIdx, bIdx) => {
+      const a = working[aIdx];
+      const b = working[bIdx];
+      const score = (x: T) =>
+        (x.image_url ? 100 : 0) +
+        x.extra_links.length * 10 +
+        (x.link_status === "ok" ? 5 : 0) +
+        (x.title_id ? 3 : 0) -
+        x.title.length * 0.05;
+      return score(b) - score(a);
+    });
+
+    const parentIdx = group[0];
+    const parent = working[parentIdx];
+    const seenUrls = new Set<string>([
+      dedupeKey(parent.normalized_url || parent.url),
+      ...parent.extra_links.map((l) => dedupeKey(l.url)),
+    ]);
+
+    for (let k = 1; k < group.length; k++) {
+      const dupIdx = group[k];
+      const dup = working[dupIdx];
+      const dupUrlKey = dedupeKey(dup.normalized_url || dup.url);
+
+      if (!seenUrls.has(dupUrlKey)) {
+        seenUrls.add(dupUrlKey);
+        parent.extra_links.push({
+          label: dup.site_name ? `Fonte (${dup.site_name})` : "Outra fonte",
+          url: dup.url,
+          kind: "mirror",
+          ...(dup.link_status ? { link_status: dup.link_status } : {}),
+          ...(dup.link_error ? { link_error: dup.link_error } : {}),
+          ...(dup.link_checked_at ? { link_checked_at: dup.link_checked_at } : {}),
+        });
+      }
+
+      for (const ext of dup.extra_links ?? []) {
+        const ek = dedupeKey(ext.url);
+        if (!seenUrls.has(ek)) {
+          seenUrls.add(ek);
+          parent.extra_links.push(ext);
+        }
+      }
+
+      parent.tags = Array.from(new Set([...parent.tags, ...dup.tags]));
+      if (!parent.title_id && dup.title_id) {
+        parent.title_id = dup.title_id;
+      }
+
+      absorbedIndices.add(dupIdx);
+      changedBaseIndices.add(parentIdx);
+      details.push({
+        addonTitle: dup.title,
+        parentTitle: parent.title,
+        kind: "mirror",
+      });
+    }
   }
 
   const kept = working.filter((_, idx) => !absorbedIndices.has(idx));

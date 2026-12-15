@@ -94,6 +94,7 @@ function summarizeExtraLinks(extraLinks: CatalogItem["extra_links"]) {
   let updates = 0;
   let backport = 0;
   let dub = 0;
+  let mirrors = 0;
 
   for (const l of extraLinks ?? []) {
     switch (l.kind) {
@@ -110,13 +111,16 @@ function summarizeExtraLinks(extraLinks: CatalogItem["extra_links"]) {
       case "dub":
         dub++;
         break;
+      case "mirror":
+        mirrors++;
+        break;
       default:
         parts++;
         break;
     }
   }
 
-  return { parts, dlc, updates, backport, dub };
+  return { parts, dlc, updates, backport, dub, mirrors };
 }
 
 function CoverMedia({
@@ -258,9 +262,19 @@ const GameCard = memo(function GameCard({
                 +Backport
               </span>
             ) : null}
-            {extraSummary.dub > 0 ? (
+            {extraSummary.mirrors > 0 ? (
+            <span className="inline-flex items-center rounded-md border border-emerald-400/45 bg-emerald-950/85 px-2 py-0.5 text-[11px] font-semibold text-emerald-200 backdrop-blur-md">
+              {extraSummary.mirrors + 1} fontes
+            </span>
+          ) : null}
+          {extraSummary.dub > 0 ? (
               <span className="rounded-md border border-teal-400/40 bg-teal-500/20 px-1.5 py-0.5 text-[11px] font-semibold text-teal-200">
                 +Dublagem
+              </span>
+            ) : null}
+            {extraSummary.mirrors > 0 ? (
+              <span className="rounded-md border border-emerald-400/40 bg-emerald-500/20 px-1.5 py-0.5 text-[11px] font-semibold text-emerald-200">
+                {extraSummary.mirrors + 1} fontes
               </span>
             ) : null}
             {extraSummary.parts > 0 ? (
@@ -483,6 +497,11 @@ const GameCard = memo(function GameCard({
           {extraSummary.backport > 0 ? (
             <span className="inline-flex items-center rounded-md border border-amber-400/45 bg-amber-950/85 px-2 py-0.5 text-[11px] font-semibold text-amber-200 backdrop-blur-md">
               +Backport
+            </span>
+          ) : null}
+          {extraSummary.mirrors > 0 ? (
+            <span className="inline-flex items-center rounded-md border border-emerald-400/45 bg-emerald-950/85 px-2 py-0.5 text-[11px] font-semibold text-emerald-200 backdrop-blur-md">
+              {extraSummary.mirrors + 1} fontes
             </span>
           ) : null}
           {extraSummary.dub > 0 ? (

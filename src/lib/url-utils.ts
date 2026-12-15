@@ -886,6 +886,7 @@ export function cleanGameTitle(rawTitle: string): string {
       if (!text) return " ";
       if (/^(?:DLPSGAME|SPSX|PSPKG|BP\d\.xx|exfat|APR\s*-\s*EMU)/i.test(text)) return " ";
       if (/^\d{2}\.\d{3}\.\d{3}$/.test(text)) return " ";
+      if (/^\d{1,2}\.\d{2}$/.test(text)) return " ";
       if (KEEP_PAREN_RE.test(text)) return full;
       const words = text.split(/\s+/).filter(Boolean);
       if (words.length >= 4 || CHAT_WORDS_IN_PAREN_RE.test(text)) {
@@ -897,7 +898,8 @@ export function cleanGameTitle(rawTitle: string): string {
     .replace(/[-–—\s]*\bv\d{1,2}\.\d{2,3}(?:\.\d{3})?\b/gi, " ")
     .replace(/[-–—\s]*\b(?:\d\.xx|BP\d\.xx)\b/gi, " ")
     .replace(/[-–—\s]*\b\d+(?:[.,]\d+)?\s*(?:GB|MB|TB)\b/gi, " ")
-    .replace(/[-–—\s]*\b(?:Compressed|exfat|ffpkg|fpkg|zstd|lz4)\b/gi, " ")
+    .replace(/[-–—\s]*\b(?:Compressed|exfat|ffpkg|fpkg|zstd|lz4|OPOISSO893|DUPLEX)\b/gi, " ")
+    .replace(/[-–—\s]+\bGame\b(?=\s|$)/gi, " ")
     .replace(/[-–—\s]*\b[A-Z]{3,5}\d{5}\b/g, " ")
     .replace(/[-–—\s]*\bV\d+\b/gi, " ")
     .replace(/\s+\bPS5\b(?=\s*[-–—]|$)/gi, " ")

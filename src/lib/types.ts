@@ -25,6 +25,7 @@ export type ExtraLinkKind =
   | "patch"
   | "backport"
   | "dub"
+  | "mirror"
   | "other";
 
 export type SortOption =
@@ -167,6 +168,7 @@ export const EXTRA_LINK_KIND_LABELS: Record<ExtraLinkKind, string> = {
   patch: "Patch",
   backport: "Backport",
   dub: "Dublagem",
+  mirror: "Outra fonte",
   other: "Link extra",
 };
 
@@ -177,6 +179,7 @@ export const EXTRA_LINK_KIND_COLORS: Record<ExtraLinkKind, string> = {
   patch: "bg-sky-500/20 text-sky-200 border-sky-400/40",
   backport: "bg-amber-500/20 text-amber-200 border-amber-400/40",
   dub: "bg-teal-500/20 text-teal-200 border-teal-400/40",
+  mirror: "bg-emerald-500/20 text-emerald-200 border-emerald-400/40",
   other: "bg-slate-500/15 text-slate-300 border-slate-500/30",
 };
 

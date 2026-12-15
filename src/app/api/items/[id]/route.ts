@@ -32,6 +32,7 @@ const ALLOWED_EXTRA_LINK_KINDS = new Set<ExtraLinkKind>([
   "patch",
   "backport",
   "dub",
+  "mirror",
   "other",
 ]);
 
