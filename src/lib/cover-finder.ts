@@ -165,7 +165,7 @@ async function searchWikipediaCover(query: string): Promise<string | null> {
       };
     };
     const page = Object.values(imgJson.query?.pages ?? {})[0];
-    if (!page?.thumbnail?.source) return null;
+    if (!page) return null;
 
     const desc = (page.description ?? "").toLowerCase();
     if (
@@ -177,7 +177,32 @@ async function searchWikipediaCover(query: string): Promise<string | null> {
       return null;
     }
 
-    return page.thumbnail.source;
+    if (page.thumbnail?.source) {
+      return page.thumbnail.source;
+    }
+
+    // Fallback: Wikipedia's pageimages API omits fair-use box art, but the article's og:image has it
+    const slug = encodeURIComponent(pageTitle.replace(/ /g, "_"));
+    const htmlRes = await fetch(`https://en.wikipedia.org/wiki/${slug}`, {
+      signal: AbortSignal.timeout(5000),
+      headers: {
+        "User-Agent":
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/126.0.0.0 Safari/537.36",
+      },
+    });
+    if (!htmlRes.ok) return null;
+    const html = await htmlRes.text();
+    const ogMatch = html.match(
+      /<meta\s+property=["']og:image["']\s+content=["']([^"']+)["']/i
+    );
+    if (!ogMatch?.[1]) return null;
+    const ogUrl = ogMatch[1]
+      .replace(/&amp;/g, "&")
+      .replace(/\?utm_source=.*$/i, "");
+    if (/wikipedia|wikimedia-button|no_free_image/i.test(ogUrl) && !/upload\.wikimedia\.org\/wikipedia\/en\//i.test(ogUrl)) {
+      return null;
+    }
+    return ogUrl;
   } catch {
     return null;
   }
