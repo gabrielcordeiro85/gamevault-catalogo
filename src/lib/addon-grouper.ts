@@ -379,7 +379,17 @@ function dedupeKey(url: string): string {
 
 function getUrlHost(rawUrl: string): string {
   try {
-    return new URL(rawUrl).hostname.toLowerCase().replace(/^www\./, "");
+    const host = new URL(rawUrl).hostname.toLowerCase().replace(/^www\./, "");
+    if (host === "akirabox.com" || host === "akirabox.to") return "akirabox";
+    if (
+      host === "vikingfile.com" ||
+      host === "vik1ngf1le.online" ||
+      host === "vik1ngfile.site"
+    ) {
+      return "vikingfile";
+    }
+    if (host === "1024tera.com" || host === "terabox.com") return "terabox";
+    return host;
   } catch {
     return "";
   }
