@@ -445,7 +445,7 @@ export function classifyUrl(rawUrl: string): UrlClassification {
       source_type: "download",
       site_name: matchedHoster ? matchedHoster[1] : capitalizeHost(host),
       category: "Download / ROM",
-      platform: "Multiplataforma",
+      platform: "PS5",
       suggestedTags: ["download"],
     };
   }
@@ -952,6 +952,13 @@ export function extractFilenameTitle(rawUrl: string): string | null {
   }
 }
 
+export function isTitleIdOnlyTitle(title: string): boolean {
+  const cleaned = title.trim();
+  return /^(?:PPSA|CUSA|BLUS|BLES|NPUB|NPEB|BCUS|BCES)\d{5}(?:\s*\([^)]+\))?$/i.test(
+    cleaned
+  );
+}
+
 export function scoreTitleQuality(title: string, siteName: string): number {
   const t = title.trim();
   if (t.length < 3) return 5;
@@ -959,6 +966,7 @@ export function scoreTitleQuality(title: string, siteName: string): number {
     return 10;
   }
   if (isNoiseOrConversationalLine(t)) return 15;
+  if (isTitleIdOnlyTitle(t)) return 20;
   if (t.length > 90) return 30;
   if (GENERIC_PART_RE.test(t)) return 35;
   return 80 + (/[A-Za-zÀ-ÿ]{3,}/.test(t) ? 10 : 0);

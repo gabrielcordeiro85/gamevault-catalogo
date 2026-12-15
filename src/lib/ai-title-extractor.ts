@@ -2,6 +2,7 @@ import {
   cleanGameTitle,
   isGenericHosterTitle,
   isNoiseOrConversationalLine,
+  isTitleIdOnlyTitle,
 } from "./url-utils";
 
 export interface AiLinkAnalysisInput {
@@ -59,9 +60,10 @@ function buildPrompt(input: AiLinkAnalysisInput): string {
     "Regras obrigatórias:",
     "1. Retorne APENAS JSON válido no formato: {\"title\": string|null, \"platform\": string|null, \"title_id\": string|null, \"tags\": string[]}.",
     "2. Em 'title', coloque SOMENTE o nome limpo do jogo (e se for DLC/Update/Backport/Dublagem, mantenha essa indicação curta). Remova comentários entre parênteses, piadas, frases de chat, nomes de hoster (VikingFile, AkiraBox, DataNodes, MediaFire, etc.), extensões (.pkg, .rar, .zip), tamanhos (GB/MB) e códigos de release (MJL, RJF, A0100).",
-    "3. Se não for possível identificar o jogo com segurança, retorne \"title\": null.",
-    "4. Em 'platform', use apenas um destes valores ou null: PS5, PS4, PS3, Nintendo Switch, PC, PC / Steam, PC / Epic, Mobile, Emulador / Retrô, Multiplataforma.",
-    "5. Em 'title_id', extraia código PPSAxxxxx/CUSAxxxxx/BLUSxxxxx/BLESxxxxx se houver, senão null.",
+    "3. Se houver um Title ID de PlayStation (como PPSA10261, CUSA12345, BLUS..., BLES...) na URL, no título atual ou na mensagem, USE seu conhecimento de Title IDs da PlayStation Store para identificar o nome real do jogo. NUNCA retorne apenas o Title ID como 'title'.",
+    "4. Se não for possível identificar o jogo com segurança, retorne \"title\": null.",
+    "5. Em 'platform', use apenas um destes valores: PS5, PS4, PS3, Nintendo Switch, PC, PC / Steam, PC / Epic, Mobile, Emulador / Retrô. Se for link de download/PlayStation e não houver menção explícita a PS4, PS3, Switch ou PC, use \"PS5\".",
+    "6. Em 'title_id', extraia o código PPSAxxxxx/CUSAxxxxx/BLUSxxxxx/BLESxxxxx se houver, senão null.",
     `Dados: ${JSON.stringify(payload)}`,
   ].join("\n");
 }
@@ -91,7 +93,8 @@ function parseJsonResponse(rawText: string): AiLinkAnalysisResult | null {
         candidate.length >= 2 &&
         candidate.length <= 120 &&
         !isGenericHosterTitle(candidate) &&
-        !isNoiseOrConversationalLine(candidate)
+        !isNoiseOrConversationalLine(candidate) &&
+        !isTitleIdOnlyTitle(candidate)
       ) {
         title = candidate;
       }

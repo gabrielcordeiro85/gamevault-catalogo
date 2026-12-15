@@ -4,16 +4,25 @@ import {
   extractGameMetadataWithAI,
   isAiEnrichmentConfigured,
 } from "@/lib/ai-title-extractor";
+import { findAndStoreGameCover } from "@/lib/cover-finder";
 import { getDb } from "@/lib/db";
 import { fetchUrlMetadata } from "@/lib/metadata";
 import type { CatalogItem } from "@/lib/types";
-import { isGenericHosterTitle, scoreTitleQuality } from "@/lib/url-utils";
+import {
+  isGenericHosterTitle,
+  isTitleIdOnlyTitle,
+  scoreTitleQuality,
+} from "@/lib/url-utils";
 
 export const dynamic = "force-dynamic";
 
 function shouldKeepExistingTitle(item: CatalogItem, fetchedTitle: string): boolean {
   const trimmedFetched = fetchedTitle.trim();
-  if (!trimmedFetched || isGenericHosterTitle(trimmedFetched)) {
+  if (
+    !trimmedFetched ||
+    isGenericHosterTitle(trimmedFetched) ||
+    isTitleIdOnlyTitle(trimmedFetched)
+  ) {
     return true;
   }
 
@@ -21,7 +30,8 @@ function shouldKeepExistingTitle(item: CatalogItem, fetchedTitle: string): boole
   const currentIsGeneric =
     currentLower.endsWith("— link") ||
     currentLower.startsWith("http") ||
-    isGenericHosterTitle(item.title);
+    isGenericHosterTitle(item.title) ||
+    isTitleIdOnlyTitle(item.title);
 
   if (currentIsGeneric) {
     return false;
@@ -46,13 +56,44 @@ export async function POST(request: NextRequest) {
     const body = (await request.json().catch(() => ({}))) as {
       ids?: string[];
       limit?: number;
+      mode?: "pending" | "missing_covers";
+      excludeIds?: string[];
     };
 
     const db = getDb();
     const limit = Math.min(Math.max(1, Number(body.limit ?? 6)), 10);
-    const pending = await db.getPendingMetadataItems(body.ids, limit);
+    const excludeSet = new Set(body.excludeIds ?? []);
 
-    if (pending.length === 0) {
+    let targets: CatalogItem[] = [];
+    let hasMoreTargets = false;
+
+    if (body.mode === "missing_covers") {
+      let page = 1;
+      const candidates: CatalogItem[] = [];
+      while (candidates.length <= limit) {
+        const res = await db.listItems({ page, limit: 48 });
+        for (const it of res.items) {
+          if (excludeSet.has(it.id)) continue;
+          const needsAttention =
+            !it.image_url ||
+            isTitleIdOnlyTitle(it.title) ||
+            isGenericHosterTitle(it.title) ||
+            it.title.toLowerCase().endsWith("— link") ||
+            (it.source_type === "download" && it.platform === "Multiplataforma");
+          if (needsAttention) {
+            candidates.push(it);
+          }
+        }
+        if (!res.hasMore || res.items.length === 0) break;
+        page++;
+      }
+      targets = candidates.slice(0, limit);
+      hasMoreTargets = candidates.length > limit;
+    } else {
+      targets = await db.getPendingMetadataItems(body.ids, limit);
+    }
+
+    if (targets.length === 0) {
       return NextResponse.json({
         enrichedCount: 0,
         updatedItems: [],
@@ -61,7 +102,7 @@ export async function POST(request: NextRequest) {
     }
 
     const results = await Promise.allSettled(
-      pending.map(async (item) => {
+      targets.map(async (item) => {
         const meta = await fetchUrlMetadata(
           item.url,
           item.original_message ?? undefined
@@ -72,8 +113,10 @@ export async function POST(request: NextRequest) {
         if (
           isAiEnrichmentConfigured() &&
           (meta.metadata_status === "failed" ||
-            isGenericHosterTitle(meta.title)) &&
+            isGenericHosterTitle(meta.title) ||
+            isTitleIdOnlyTitle(item.title)) &&
           (isGenericHosterTitle(item.title) ||
+            isTitleIdOnlyTitle(item.title) ||
             item.title.toLowerCase().endsWith("— link") ||
             Boolean(item.original_message))
         ) {
@@ -107,17 +150,29 @@ export async function POST(request: NextRequest) {
             ? meta.platform
             : aiFallback?.platform ?? meta.platform;
 
-        const nextPlatform =
+        let nextPlatform =
           (item.platform === "Multiplataforma" || item.platform === "Outro") &&
           resolvedPlatform !== "Multiplataforma" &&
           resolvedPlatform !== "Outro"
             ? resolvedPlatform
             : item.platform;
 
+        if (
+          item.source_type === "download" &&
+          (nextPlatform === "Multiplataforma" || nextPlatform === "Outro")
+        ) {
+          nextPlatform = "PS5";
+        }
+
+        let nextImageUrl = item.image_url || meta.image_url;
+        if (!nextImageUrl) {
+          nextImageUrl = await findAndStoreGameCover(nextTitle, item.id);
+        }
+
         const updated = await db.updateItem(item.id, {
           title: nextTitle,
           description: item.description || meta.description,
-          image_url: item.image_url || meta.image_url,
+          image_url: nextImageUrl,
           site_name: meta.site_name || item.site_name,
           platform: nextPlatform,
           price_info: item.price_info || meta.price_info,
@@ -125,7 +180,7 @@ export async function POST(request: NextRequest) {
           file_size: item.file_size || meta.file_size,
           tags: mergedTags,
           metadata_status:
-            aiFallback?.title ? "fetched" : meta.metadata_status,
+            aiFallback?.title || nextImageUrl ? "fetched" : meta.metadata_status,
         });
 
         return updated;
@@ -139,12 +194,19 @@ export async function POST(request: NextRequest) {
       )
       .map((r) => r.value as CatalogItem);
 
-    const remaining = await db.getPendingMetadataItems(undefined, 1);
+    const remainingPendingCount =
+      body.mode === "missing_covers"
+        ? hasMoreTargets
+          ? 1
+          : 0
+        : (await db.getPendingMetadataItems(undefined, 1)).length > 0
+          ? 1
+          : 0;
 
     return NextResponse.json({
       enrichedCount: updatedItems.length,
       updatedItems,
-      remainingPendingCount: remaining.length > 0 ? 1 : 0,
+      remainingPendingCount,
     });
   } catch (err) {
     console.error("POST /api/items/enrich error:", err);

@@ -196,49 +196,73 @@ export default function CatalogApp({
     void fetchItems(1, false);
   }, [fetchItems]);
 
-  const runEnrichmentLoop = useCallback(async () => {
-    if (isEnriching) return;
-    enrichStopRef.current = false;
-    setIsEnriching(true);
-    try {
-      while (!enrichStopRef.current) {
-        const res = await fetch("/api/items/enrich", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ limit: 6 }),
-        });
-        if (!res.ok) break;
-        const data = (await res.json()) as {
-          enrichedCount: number;
-          updatedItems: CatalogItem[];
-          remainingPendingCount: number;
-        };
+  const runEnrichmentLoop = useCallback(
+    async (mode: "pending" | "missing_covers" = "pending") => {
+      if (isEnriching) return;
+      enrichStopRef.current = false;
+      setIsEnriching(true);
+      let totalUpdated = 0;
+      const processedIds: string[] = [];
 
-        if (data.updatedItems.length > 0) {
-          const updatedMap = new Map(
-            data.updatedItems.map((it) => [it.id, it])
-          );
-          setItems((prev) =>
-            prev.map((it) => updatedMap.get(it.id) ?? it)
-          );
-          setFacets((prev) => ({
-            ...prev,
-            pendingMetadataCount: Math.max(
-              0,
-              prev.pendingMetadataCount - data.updatedItems.length
-            ),
-          }));
-        }
+      try {
+        while (!enrichStopRef.current) {
+          const res = await fetch("/api/items/enrich", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              limit: 6,
+              mode,
+              excludeIds: mode === "missing_covers" ? processedIds : undefined,
+            }),
+          });
+          if (!res.ok) break;
+          const data = (await res.json()) as {
+            enrichedCount: number;
+            updatedItems: CatalogItem[];
+            remainingPendingCount: number;
+          };
 
-        if (data.remainingPendingCount === 0 || data.enrichedCount === 0) {
-          await fetchItems(1, false);
-          break;
+          for (const it of data.updatedItems) {
+            processedIds.push(it.id);
+          }
+
+          if (data.updatedItems.length > 0) {
+            totalUpdated += data.updatedItems.length;
+            const updatedMap = new Map(
+              data.updatedItems.map((it) => [it.id, it])
+            );
+            setItems((prev) =>
+              prev.map((it) => updatedMap.get(it.id) ?? it)
+            );
+            if (mode === "pending") {
+              setFacets((prev) => ({
+                ...prev,
+                pendingMetadataCount: Math.max(
+                  0,
+                  prev.pendingMetadataCount - data.updatedItems.length
+                ),
+              }));
+            }
+          }
+
+          if (data.remainingPendingCount === 0 || data.enrichedCount === 0) {
+            await fetchItems(1, false);
+            break;
+          }
         }
+        if (mode === "missing_covers") {
+          showToast(
+            totalUpdated > 0
+              ? `Análise com IA concluída: ${totalUpdated} item(ns) processado(s).`
+              : "Todos os itens já possuem nome e capa."
+          );
+        }
+      } finally {
+        setIsEnriching(false);
       }
-    } finally {
-      setIsEnriching(false);
-    }
-  }, [isEnriching, fetchItems]);
+    },
+    [isEnriching, fetchItems, showToast]
+  );
 
   const handlePauseEnrich = () => {
     enrichStopRef.current = true;
@@ -795,6 +819,26 @@ export default function CatalogApp({
                     )}
                     Agrupar DLCs / Updates
                   </button>
+
+                  {isEnriching ? (
+                    <button
+                      type="button"
+                      onClick={handlePauseEnrich}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-400/40 bg-indigo-500/25 px-3.5 py-2 text-xs font-semibold text-indigo-100 hover:bg-indigo-500/35"
+                    >
+                      <Pause className="h-3.5 w-3.5" />
+                      Pausar IA & Capas
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => void runEnrichmentLoop("missing_covers")}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-500/40 bg-indigo-500/15 px-3.5 py-2 text-xs font-semibold text-indigo-200 hover:bg-indigo-500/25"
+                    >
+                      <Sparkles className="h-3.5 w-3.5" />
+                      Analisar nomes e capas (IA)
+                    </button>
+                  )}
                 </>
               )}
             </div>

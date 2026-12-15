@@ -3,6 +3,7 @@ import {
   extractGameMetadataWithAI,
   isAiEnrichmentConfigured,
 } from "./ai-title-extractor";
+import { findAndStoreGameCover } from "./cover-finder";
 import type { SourceType } from "./types";
 import {
   classifyUrl,
@@ -13,6 +14,7 @@ import {
   extractFilenameTitle,
   isGenericHosterTitle,
   isSafePublicUrl,
+  isTitleIdOnlyTitle,
 } from "./url-utils";
 
 export interface MetadataResult {
@@ -500,13 +502,19 @@ export async function fetchUrlMetadata(
       : null;
 
     let validTitle =
-      (normalizedRawTitle && !isGenericHosterTitle(normalizedRawTitle)
+      (normalizedRawTitle &&
+      !isGenericHosterTitle(normalizedRawTitle) &&
+      !isTitleIdOnlyTitle(normalizedRawTitle)
         ? normalizedRawTitle
         : null) ||
       domMeta.title ||
       cdTitle ||
       finalUrlTitle ||
       "";
+
+    if (validTitle && isTitleIdOnlyTitle(validTitle)) {
+      validTitle = "";
+    }
 
     let aiMeta: Awaited<ReturnType<typeof extractGameMetadataWithAI>> = null;
     if (
@@ -543,23 +551,33 @@ export async function fetchUrlMetadata(
       finalUrl
     );
 
-    const imageUrl = resolveImageUrl(rawImage, finalUrl);
+    const resolvedTitle = validTitle || baseResult.title;
+    let imageUrl = resolveImageUrl(rawImage, finalUrl);
+    if (!imageUrl && resolvedTitle) {
+      imageUrl = await findAndStoreGameCover(
+        resolvedTitle,
+        baseResult.title_id || undefined
+      );
+    }
+
     const usefulDescription =
       rawDescription && !isGenericHosterTitle(rawDescription)
         ? rawDescription.slice(0, 500)
         : "";
     const hasUsefulData = Boolean(validTitle || imageUrl || usefulDescription);
 
+    const detectedPlatform =
+      baseResult.platform === "Multiplataforma" || baseResult.source_type === "download"
+        ? pageCtx.detectedPlatform ?? aiMeta?.platform ?? (baseResult.source_type === "download" ? "PS5" : baseResult.platform)
+        : baseResult.platform;
+
     return {
       ...baseResult,
-      title: validTitle || baseResult.title,
+      title: resolvedTitle,
       description: usefulDescription,
       image_url: imageUrl,
       site_name: ogSiteName || baseResult.site_name,
-      platform:
-        baseResult.platform === "Multiplataforma" || baseResult.platform === "Outro"
-          ? pageCtx.detectedPlatform ?? aiMeta?.platform ?? baseResult.platform
-          : baseResult.platform,
+      platform: detectedPlatform,
       title_id: baseResult.title_id || pageCtx.titleId || aiMeta?.title_id || null,
       file_size:
         baseResult.file_size ||
