@@ -23,8 +23,9 @@ function cleanSearchTitle(title: string): string {
     result = result.replace(re, full);
   }
   return result
-    .replace(/\((?:Parte?|Part)\s*\d+\)/gi, " ")
-    .replace(/\b(?:DLC|Update|Patch|Backport|BackPork|Dublagem|PT-BR|PS5|PS4|PS3|Switch|PC|FPKG|PKG|Edition|Ultimate|Deluxe|GOTY|Complete|Definitive|Vers[ãa]o\s*\d+|MJL|RJF)\b/gi, " ")
+    .replace(/\([^)]*\)/g, " ")
+    .replace(/\[[^\]]*\]/g, " ")
+    .replace(/\b(?:DLC|Update|Patch|Backport|BackPork|Dublagem|PT-BR|PS5|PS4|PS3|PS2|Switch|PC|FPKG|PKG|Edition|Ultimate|Deluxe|Gold|Standard|GOTY|Complete|Definitive|Remastered|Remake|Digital|Director'?s\s+Cut|Game\s+of\s+the\s+Year|Vers[ãa]o\s*\d+|MJL|RJF)\b/gi, " ")
     .replace(/\s*[-–—|:]\s*$/g, "")
     .replace(/\s+/g, " ")
     .trim();
@@ -64,13 +65,19 @@ function titleTokensMatch(query: string, candidate: string): boolean {
     }
   }
 
-  const matched = qWords.filter((w) => cNorm.includes(` ${w} `));
+  const matched = qWords.filter((w) => {
+    if (cNorm.includes(` ${w} `)) return true;
+    if (w.length >= 5 && w.endsWith("s") && cNorm.includes(` ${w.slice(0, -1)} `)) {
+      return true;
+    }
+    return false;
+  });
   return matched.length >= Math.max(1, Math.ceil(qWords.length * 0.8));
 }
 
 async function searchSteamCover(query: string): Promise<string | null> {
   try {
-    const url = `https://store.steampowered.com/api/storesearch/?term=${encodeURIComponent(query)}&l=brazilian&cc=br`;
+    const url = `https://store.steampowered.com/api/storesearch/?term=${encodeURIComponent(query)}&l=english&cc=us`;
     const res = await fetch(url, {
       signal: AbortSignal.timeout(5000),
       headers: {
@@ -82,14 +89,16 @@ async function searchSteamCover(query: string): Promise<string | null> {
     const data = (await res.json()) as {
       items?: Array<{ id?: number; name?: string; tiny_image?: string }>;
     };
+    const qLower = query.toLowerCase().trim();
     const candidates = (data.items ?? []).filter(
       (item) =>
         item.id &&
         item.name &&
         (!item.tiny_image || item.tiny_image.includes("/apps/")) &&
+        (!/\b(?:soundtrack|ost|demo|artbook|emotes)\b/i.test(item.name) ||
+          /\b(?:soundtrack|ost|demo|artbook|emotes)\b/i.test(qLower)) &&
         titleTokensMatch(query, item.name)
     );
-    const qLower = query.toLowerCase().trim();
     candidates.sort((a, b) => {
       const aExact = (a.name ?? "").toLowerCase().trim() === qLower ? 0 : 1;
       const bExact = (b.name ?? "").toLowerCase().trim() === qLower ? 0 : 1;
