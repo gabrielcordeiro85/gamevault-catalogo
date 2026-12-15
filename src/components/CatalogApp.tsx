@@ -7,9 +7,11 @@ import React, {
   useRef,
   useState,
 } from "react";
+import Link from "next/link";
 import {
   AlertTriangle,
   CheckSquare,
+  Cpu,
   Download,
   FileSpreadsheet,
   Flag,
@@ -596,6 +598,14 @@ export default function CatalogApp({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            <Link
+              href="/payloads"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-cyan-500/40 bg-cyan-500/15 px-3.5 py-2 text-xs font-semibold text-cyan-200 transition hover:bg-cyan-500/25 sm:text-sm"
+            >
+              <Cpu className="h-4 w-4" />
+              Payloads &amp; Apps
+            </Link>
+
             {isAdmin ? (
               <>
                 <button
