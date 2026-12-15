@@ -1,8 +1,24 @@
 import { put } from "@vercel/blob";
 import { isGenericHosterTitle, isNoiseOrConversationalLine, isTitleIdOnlyTitle } from "./url-utils";
 
+const ABBREVIATION_MAP: Array<[RegExp, string]> = [
+  [/\bMK\s*11\b/gi, "Mortal Kombat 11"],
+  [/\bMK\s*1\b/gi, "Mortal Kombat 1"],
+  [/\bSF\s*6\b/gi, "Street Fighter 6"],
+  [/\bRE\s*4\b/gi, "Resident Evil 4"],
+  [/\bRE\s*2\b/gi, "Resident Evil 2"],
+  [/\bRE\s*3\b/gi, "Resident Evil 3"],
+  [/\bTLOU\s*2\b/gi, "The Last of Us Part II"],
+  [/\bTLOU\b/gi, "The Last of Us"],
+  [/\bGOW\b/gi, "God of War"],
+];
+
 function cleanSearchTitle(title: string): string {
-  return title
+  let result = title;
+  for (const [re, full] of ABBREVIATION_MAP) {
+    result = result.replace(re, full);
+  }
+  return result
     .replace(/\b(?:DLC|Update|Patch|Backport|BackPork|Dublagem|PT-BR|PS5|PS4|PS3|Switch|PC|FPKG|PKG|Edition|Ultimate|Deluxe|GOTY|Complete|Definitive|Vers[ãa]o\s*\d+|MJL|RJF)\b/gi, " ")
     .replace(/\s*[-–—|:]\s*$/g, "")
     .replace(/\s+/g, " ")
@@ -14,11 +30,20 @@ function titleTokensMatch(query: string, candidate: string): boolean {
     .toLowerCase()
     .replace(/[^a-z0-9\s]/g, " ")
     .split(/\s+/)
-    .filter((w) => w.length >= 2);
-  const cLower = candidate.toLowerCase().replace(/[^a-z0-9\s]/g, " ");
+    .filter((w) => w.length >= 2 || /^\d+$/.test(w));
+  const cNorm = ` ${candidate.toLowerCase().replace(/[^a-z0-9\s]/g, " ")} `;
   if (qWords.length === 0) return false;
-  const matched = qWords.filter((w) => cLower.includes(w));
-  return matched.length >= Math.max(1, Math.ceil(qWords.length * 0.6));
+
+  // All numeric tokens in query (e.g. 1, 6, 8, 11) must match exact word boundaries
+  const numWords = qWords.filter((w) => /^\d+$/.test(w));
+  for (const num of numWords) {
+    if (!cNorm.includes(` ${num} `)) {
+      return false;
+    }
+  }
+
+  const matched = qWords.filter((w) => cNorm.includes(` ${w} `));
+  return matched.length >= Math.max(1, Math.ceil(qWords.length * 0.8));
 }
 
 async function searchSteamCover(query: string): Promise<string | null> {
@@ -59,7 +84,7 @@ async function searchWikipediaCover(query: string): Promise<string | null> {
     const pageTitle = json.query?.search?.[0]?.title;
     if (!pageTitle || !titleTokensMatch(query, pageTitle)) return null;
 
-    const imgUrl = `https://en.wikipedia.org/w/api.php?action=query&titles=${encodeURIComponent(pageTitle)}&prop=pageimages&pithumbsize=600&format=json`;
+    const imgUrl = `https://en.wikipedia.org/w/api.php?action=query&titles=${encodeURIComponent(pageTitle)}&prop=pageimages|description&pithumbsize=600&format=json`;
     const imgRes = await fetch(imgUrl, {
       signal: AbortSignal.timeout(5000),
       headers: { "User-Agent": "GameVaultCatalog/1.0" },
@@ -67,11 +92,26 @@ async function searchWikipediaCover(query: string): Promise<string | null> {
     if (!imgRes.ok) return null;
     const imgJson = (await imgRes.json()) as {
       query?: {
-        pages?: Record<string, { thumbnail?: { source?: string } }>;
+        pages?: Record<
+          string,
+          { description?: string; thumbnail?: { source?: string } }
+        >;
       };
     };
-    const pages = Object.values(imgJson.query?.pages ?? {});
-    return pages[0]?.thumbnail?.source ?? null;
+    const page = Object.values(imgJson.query?.pages ?? {})[0];
+    if (!page?.thumbnail?.source) return null;
+
+    const desc = (page.description ?? "").toLowerCase();
+    if (
+      desc &&
+      !/(?:video game|game|playstation|nintendo|xbox|fighting|rpg|action|adventure|shooter|platformer|simulator)/i.test(
+        desc
+      )
+    ) {
+      return null;
+    }
+
+    return page.thumbnail.source;
   } catch {
     return null;
   }

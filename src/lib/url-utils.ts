@@ -959,6 +959,16 @@ export function isTitleIdOnlyTitle(title: string): boolean {
   );
 }
 
+export function looksLikeRawFilename(title: string): boolean {
+  const t = title.trim();
+  return (
+    /\.(?:pkg|rar|zip|7z|iso|nsp|xci|apk)$/i.test(t) ||
+    /^(?:EP|UP|JP|HP)\d{4}-(?:PPSA|CUSA)\d{5}/i.test(t) ||
+    /_(?:PPSA|CUSA)\d{5}_/i.test(t) ||
+    (t.includes("_") && !t.includes(" "))
+  );
+}
+
 export function scoreTitleQuality(title: string, siteName: string): number {
   const t = title.trim();
   if (t.length < 3) return 5;
@@ -967,6 +977,7 @@ export function scoreTitleQuality(title: string, siteName: string): number {
   }
   if (isNoiseOrConversationalLine(t)) return 15;
   if (isTitleIdOnlyTitle(t)) return 20;
+  if (looksLikeRawFilename(t)) return 25;
   if (t.length > 90) return 30;
   if (GENERIC_PART_RE.test(t)) return 35;
   return 80 + (/[A-Za-zÀ-ÿ]{3,}/.test(t) ? 10 : 0);

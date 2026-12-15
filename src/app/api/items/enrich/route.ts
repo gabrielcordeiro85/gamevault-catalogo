@@ -11,6 +11,7 @@ import type { CatalogItem } from "@/lib/types";
 import {
   isGenericHosterTitle,
   isTitleIdOnlyTitle,
+  looksLikeRawFilename,
   scoreTitleQuality,
 } from "@/lib/url-utils";
 
@@ -21,31 +22,33 @@ function shouldKeepExistingTitle(item: CatalogItem, fetchedTitle: string): boole
   if (
     !trimmedFetched ||
     isGenericHosterTitle(trimmedFetched) ||
-    isTitleIdOnlyTitle(trimmedFetched)
+    isTitleIdOnlyTitle(trimmedFetched) ||
+    looksLikeRawFilename(trimmedFetched)
   ) {
     return true;
   }
 
   const currentLower = item.title.toLowerCase();
-  const currentIsGeneric =
+  const currentNeedsFix =
     currentLower.endsWith("— link") ||
     currentLower.startsWith("http") ||
     isGenericHosterTitle(item.title) ||
-    isTitleIdOnlyTitle(item.title);
+    isTitleIdOnlyTitle(item.title) ||
+    looksLikeRawFilename(item.title);
 
-  if (currentIsGeneric) {
+  if (currentNeedsFix) {
     return false;
   }
 
-  if (item.source_type === "download" && item.original_message) {
-    const existingScore = scoreTitleQuality(item.title, item.site_name);
-    const fetchedScore = scoreTitleQuality(trimmedFetched, item.site_name);
-    if (fetchedScore <= existingScore + 15) {
-      return true;
-    }
+  // Existing title is already a clean human-readable game name:
+  // never overwrite it with a scraped/AI title unless the existing score is low.
+  const existingScore = scoreTitleQuality(item.title, item.site_name);
+  if (existingScore >= 80) {
+    return true;
   }
 
-  return false;
+  const fetchedScore = scoreTitleQuality(trimmedFetched, item.site_name);
+  return fetchedScore <= existingScore + 15;
 }
 
 export async function POST(request: NextRequest) {
@@ -103,6 +106,12 @@ export async function POST(request: NextRequest) {
 
     const results = await Promise.allSettled(
       targets.map(async (item) => {
+        const itemNeedsTitleFix =
+          isGenericHosterTitle(item.title) ||
+          isTitleIdOnlyTitle(item.title) ||
+          looksLikeRawFilename(item.title) ||
+          item.title.toLowerCase().endsWith("— link");
+
         const meta = await fetchUrlMetadata(
           item.url,
           item.original_message ?? undefined
@@ -112,13 +121,12 @@ export async function POST(request: NextRequest) {
           null;
         if (
           isAiEnrichmentConfigured() &&
+          itemNeedsTitleFix &&
           (meta.metadata_status === "failed" ||
             isGenericHosterTitle(meta.title) ||
-            isTitleIdOnlyTitle(item.title)) &&
-          (isGenericHosterTitle(item.title) ||
-            isTitleIdOnlyTitle(item.title) ||
-            item.title.toLowerCase().endsWith("— link") ||
-            Boolean(item.original_message))
+            isTitleIdOnlyTitle(meta.title) ||
+            looksLikeRawFilename(meta.title) ||
+            isTitleIdOnlyTitle(item.title))
         ) {
           aiFallback = await extractGameMetadataWithAI({
             url: item.url,
