@@ -390,7 +390,7 @@ export function extractPartInfo(
 ): { baseTitle: string; baseKey: string; partNum: number } | null {
   const trimmed = title.trim();
   const match = trimmed.match(
-    /^(.*?)\s*(?:\(\s*(?:parte?|p)\s*0*(\d{1,3})\s*\)|[-–—.\s]+(?:parte?|p)\.?0*(\d{1,3}))\s*$/i
+    /^(.*?)\s*(?:\(\s*(?:parte?|p)[.\s]*0*(\d{1,3})\s*\)|[-–—.\s]+(?:parte?|p)[.\s]*0*(\d{1,3}))\s*$/i
   );
   if (!match) return null;
 
