@@ -26,6 +26,7 @@ import {
   type ItemStatus,
   type LinkHealthStatus,
 } from "@/lib/types";
+import { isMessyGameTitle } from "@/lib/url-utils";
 
 interface ItemDetailModalProps {
   item: CatalogItem | null;
@@ -84,6 +85,7 @@ export default function ItemDetailModal({
         body: JSON.stringify({
           url: url.trim() || item.url,
           original_message: item.original_message ?? undefined,
+          title: title.trim() || undefined,
         }),
       });
       const data = (await res.json()) as {
@@ -103,7 +105,14 @@ export default function ItemDetailModal({
       }
 
       const m = data.metadata;
-      if (m.title && !m.title.endsWith("— Link")) setTitle(m.title);
+      if (
+        m.title &&
+        !m.title.endsWith("— Link") &&
+        !isMessyGameTitle(m.title) &&
+        (!title.trim() || isMessyGameTitle(title))
+      ) {
+        setTitle(m.title);
+      }
       if (m.description) setDescription(m.description);
       if (m.image_url) setImageUrl(m.image_url);
       if (m.price_info) setPriceInfo(m.price_info);

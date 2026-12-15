@@ -7,6 +7,7 @@ import {
 import { findAndStoreGameCover } from "@/lib/cover-finder";
 import { getDb } from "@/lib/db";
 import { fetchUrlMetadata } from "@/lib/metadata";
+import { lookupPlayStationTitleById } from "@/lib/title-id-lookup";
 import type { CatalogItem } from "@/lib/types";
 import {
   cleanGameTitle,
@@ -111,14 +112,20 @@ export async function POST(request: NextRequest) {
           item.original_message ?? undefined
         );
 
+        const resolvedTitleId = item.title_id || meta.title_id || null;
+        let psDbTitle: string | null = null;
+        if (itemNeedsTitleFix && resolvedTitleId) {
+          psDbTitle = await lookupPlayStationTitleById(resolvedTitleId);
+        }
+
         let aiFallback: Awaited<ReturnType<typeof extractGameMetadataWithAI>> =
           null;
-        if (isAiEnrichmentConfigured() && itemNeedsTitleFix) {
+        if (isAiEnrichmentConfigured() && itemNeedsTitleFix && !psDbTitle) {
           aiFallback = await extractGameMetadataWithAI({
             url: item.url,
             siteName: item.site_name,
             currentTitle: item.title,
-            titleId: item.title_id || meta.title_id,
+            titleId: resolvedTitleId,
             originalMessage: item.original_message,
             pageTitle: meta.title,
             pageDescription: meta.description,
@@ -133,7 +140,8 @@ export async function POST(request: NextRequest) {
           ? cleanGameTitle(item.title)
           : "";
 
-        const candidateTitle =
+        let candidateTitle =
+          psDbTitle ||
           aiFallback?.title ||
           (cleanedMetaTitle && !isMessyGameTitle(cleanedMetaTitle)
             ? cleanedMetaTitle
@@ -141,6 +149,11 @@ export async function POST(request: NextRequest) {
           (cleanedCurrentTitle && !isMessyGameTitle(cleanedCurrentTitle)
             ? cleanedCurrentTitle
             : "");
+
+        const partMatch = item.title.match(/\.part(\d+)$/i);
+        if (candidateTitle && partMatch?.[1] && !/\bpart/i.test(candidateTitle)) {
+          candidateTitle = `${candidateTitle} (Parte ${partMatch[1]})`;
+        }
 
         const nextTitle =
           candidateTitle && !shouldKeepExistingTitle(item, candidateTitle)

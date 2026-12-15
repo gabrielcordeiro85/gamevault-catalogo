@@ -836,6 +836,7 @@ export function cleanGameTitle(rawTitle: string): string {
   if (!trimmed) return "";
 
   const stripped = trimmed
+    .replace(/\b(?:PS[45]?JBPINAS|JBPINAS)\b/gi, " ")
     .replace(/\bMK\s*11\b/gi, "Mortal Kombat 11")
     .replace(/\bMK\s*1\b/gi, "Mortal Kombat 1")
     .replace(/\bMKONE0*\b/gi, "Mortal Kombat 1")
@@ -873,7 +874,8 @@ export function cleanGameTitle(rawTitle: string): string {
     .replace(/[-–—\s]*(?:PPSA|CUSA|BLUS|BLES)\d{5}(?:\s+\d{2})?/gi, " ")
     .replace(/[-–—\s]*\bv\d{1,2}\.\d{2,3}(?:\.\d{3})?\b/gi, " ")
     .replace(/[-–—\s]*\b(?:\d\.xx|BP\d\.xx)\b/gi, " ")
-    .replace(/[-–—\s]*\b(?:Compressed|exfat)\b/gi, " ")
+    .replace(/[-–—\s]*\b\d+(?:[.,]\d+)?\s*(?:GB|MB|TB)\b/gi, " ")
+    .replace(/[-–—\s]*\b(?:Compressed|exfat|ffpkg)\b/gi, " ")
     .replace(/\s+\bPS5\b(?=\s*[-–—]|$)/gi, " ")
     .replace(/\s+/g, " ")
     .trim()
@@ -986,13 +988,17 @@ export function isTitleIdOnlyTitle(title: string): boolean {
 export function looksLikeRawFilename(title: string): boolean {
   const t = title.trim();
   return (
-    /\.(?:pkg|rar|zip|7z|iso|nsp|xci|apk|exfat)$/i.test(t) ||
+    /\.(?:pkg|rar|zip|7z|iso|nsp|xci|apk|exfat|ffpkg)$/i.test(t) ||
+    /^(?:ffpkg|pkg|rar|zip)$/i.test(t) ||
     /^(?:EP|UP|JP|HP)\d{4}-(?:PPSA|CUSA)\d{5}/i.test(t) ||
     /\b(?:PPSA|CUSA|BLUS|BLES)\d{5}\b/i.test(t) ||
     /\bv\d{2}\.\d{2,3}/i.test(t) ||
     /\b(?:BP\d\.xx|\d\.xx)\b/i.test(t) ||
-    /\[(?:DLPSGAME|SPSX|PSPKG|BP\d)/i.test(t) ||
+    /\[(?:DLPSGAME|SPSX|PSPKG|BP\d|APR\s*-\s*EMU)/i.test(t) ||
+    /\.part\d+$/i.test(t) ||
+    /^\d+(?:\.\d+)?\s*-\s*Game$/i.test(t) ||
     /\b(?:PS5JBPINAS|MKONE0+|Compressed)\b/i.test(t) ||
+    /\b\d+(?:[.,]\d+)?\s*(?:GB|MB|TB)\b/i.test(t) ||
     (t.includes("_") && !t.includes(" "))
   );
 }

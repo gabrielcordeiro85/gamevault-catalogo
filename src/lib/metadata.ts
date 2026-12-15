@@ -4,6 +4,7 @@ import {
   isAiEnrichmentConfigured,
 } from "./ai-title-extractor";
 import { findAndStoreGameCover } from "./cover-finder";
+import { lookupPlayStationTitleById } from "./title-id-lookup";
 import type { SourceType } from "./types";
 import {
   classifyUrl,
@@ -551,12 +552,25 @@ export async function fetchUrlMetadata(
       finalUrl
     );
 
-    const resolvedTitle = validTitle || baseResult.title;
+    const resolvedTitleId =
+      baseResult.title_id || pageCtx.titleId || aiMeta?.title_id || null;
+
+    let resolvedTitle = validTitle || baseResult.title;
+    if (
+      resolvedTitleId &&
+      (!validTitle || isTitleIdOnlyTitle(validTitle) || isGenericHosterTitle(validTitle))
+    ) {
+      const dbTitle = await lookupPlayStationTitleById(resolvedTitleId);
+      if (dbTitle) {
+        resolvedTitle = dbTitle;
+      }
+    }
+
     let imageUrl = resolveImageUrl(rawImage, finalUrl);
     if (!imageUrl && resolvedTitle) {
       imageUrl = await findAndStoreGameCover(
         resolvedTitle,
-        baseResult.title_id || undefined
+        resolvedTitleId || undefined
       );
     }
 
@@ -564,7 +578,12 @@ export async function fetchUrlMetadata(
       rawDescription && !isGenericHosterTitle(rawDescription)
         ? rawDescription.slice(0, 500)
         : "";
-    const hasUsefulData = Boolean(validTitle || imageUrl || usefulDescription);
+    const hasUsefulData = Boolean(
+      (resolvedTitle && resolvedTitle !== baseResult.title) ||
+        validTitle ||
+        imageUrl ||
+        usefulDescription
+    );
 
     const detectedPlatform =
       baseResult.platform === "Multiplataforma" || baseResult.source_type === "download"
@@ -578,7 +597,7 @@ export async function fetchUrlMetadata(
       image_url: imageUrl,
       site_name: ogSiteName || baseResult.site_name,
       platform: detectedPlatform,
-      title_id: baseResult.title_id || pageCtx.titleId || aiMeta?.title_id || null,
+      title_id: resolvedTitleId,
       file_size:
         baseResult.file_size ||
         pageCtx.fileSize ||

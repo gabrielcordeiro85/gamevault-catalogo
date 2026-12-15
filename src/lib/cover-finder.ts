@@ -19,6 +19,7 @@ function cleanSearchTitle(title: string): string {
     result = result.replace(re, full);
   }
   return result
+    .replace(/\((?:Parte?|Part)\s*\d+\)/gi, " ")
     .replace(/\b(?:DLC|Update|Patch|Backport|BackPork|Dublagem|PT-BR|PS5|PS4|PS3|Switch|PC|FPKG|PKG|Edition|Ultimate|Deluxe|GOTY|Complete|Definitive|Vers[ãa]o\s*\d+|MJL|RJF)\b/gi, " ")
     .replace(/\s*[-–—|:]\s*$/g, "")
     .replace(/\s+/g, " ")
