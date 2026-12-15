@@ -61,11 +61,13 @@ function buildPrompt(input: AiLinkAnalysisInput): string {
     "Extraia o nome limpo do jogo e metadados a partir da URL, mensagem e HTML.",
     "Regras obrigatórias:",
     "1. Retorne APENAS JSON válido no formato: {\"title\": string|null, \"platform\": string|null, \"title_id\": string|null, \"tags\": string[]}.",
-    "2. Em 'title', coloque SOMENTE o nome oficial e legível do jogo (ex.: 'Mortal Kombat 1', 'Tekken 8 Ultimate Edition', 'Street Fighter 6'). Preserve edições relevantes do jogo (Ultimate Edition, Deluxe, GOTY, Complete Edition, Director's Cut) e indicação curta de DLC/Update/Backport/Dublagem quando aplicável.",
-    "3. NUNCA retorne nomes crus de arquivo, códigos de pacote da PSN (como EP0102-PPSA07570_00-...), abreviações crípticas (MK1, MTF, SMO), extensões (.pkg, .rar, .zip), tamanhos (GB/MB), nomes de hoster ou códigos de release (MJL, RJF, A0100, V3).",
-    "4. Se não for possível identificar o jogo com segurança, retorne \"title\": null.",
-    "5. Em 'platform', use apenas um destes valores: PS5, PS4, PS3, Nintendo Switch, PC, PC / Steam, PC / Epic, Mobile, Emulador / Retrô. Se for link de download/PlayStation e não houver menção explícita a PS4, PS3, Switch ou PC, use \"PS5\".",
-    "6. Em 'title_id', extraia o código PPSAxxxxx/CUSAxxxxx/BLUSxxxxx/BLESxxxxx se houver, senão null.",
+    "2. Em 'title', coloque SOMENTE o nome oficial e legível do jogo (ex.: 'Mortal Kombat 1', 'Tekken 8 Ultimate Edition', 'Street Fighter 6', 'The Legend of Zelda: Breath of the Wild'). Preserve edições relevantes (Ultimate Edition, Deluxe, GOTY, Complete Edition, Director's Cut) e indicação curta de DLC/Update/Backport/Dublagem quando aplicável.",
+    "3. NUNCA retorne nomes crus de arquivo, códigos de pacote da PSN (EP0102-PPSA07570_00-...), números de versão isolados ([01.005.001]), siglas crípticas sem expandir (MK1=Mortal Kombat 1, MK11=Mortal Kombat 11, SF6=Street Fighter 6, BOTW=The Legend of Zelda: Breath of the Wild, TOTK=The Legend of Zelda: Tears of the Kingdom, OBTS=Orbitals, MTF=Mario Tennis Fever, SMO=Super Mario Odyssey), extensões (.pkg, .fpkg, .exfat, .zstd, .lz4, .rar, .zip), tamanhos (GB/MB), nomes de hoster ou códigos de release (MJL, RJF, A0100, V3).",
+    "4. Se houver um Title ID de PlayStation (PPSAxxxxx, CUSAxxxxx, BLUSxxxxx, BLESxxxxx), use seu conhecimento para identificar o nome real do jogo. NUNCA retorne apenas o Title ID como 'title'.",
+    "5. Se não for possível identificar o jogo com segurança, retorne \"title\": null.",
+    "6. Em 'platform', use apenas um destes valores: PS5, PS4, PS3, Nintendo Switch, PC, PC / Steam, PC / Epic, Mobile, Emulador / Retrô. Se for link de download/PlayStation e não houver menção explícita a PS4, PS3, Switch ou PC, use \"PS5\".",
+    "7. Em 'title_id', extraia o código PPSAxxxxx/CUSAxxxxx/BLUSxxxxx/BLESxxxxx se houver, senão null.",
+    "8. Em 'tags', inclua a extensão/formato do arquivo se aparecer na URL, título ou mensagem (use exatamente: 'exfat', 'fpkg', 'pkg', 'zstd', 'lz4' quando aplicável).",
     `Dados: ${JSON.stringify(payload)}`,
   ].join("\n");
 }

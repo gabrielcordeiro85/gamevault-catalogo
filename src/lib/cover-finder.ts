@@ -11,6 +11,11 @@ const ABBREVIATION_MAP: Array<[RegExp, string]> = [
   [/\bTLOU\s*2\b/gi, "The Last of Us Part II"],
   [/\bTLOU\b/gi, "The Last of Us"],
   [/\bGOW\b/gi, "God of War"],
+  [/\bBOTW\b/gi, "The Legend of Zelda Breath of the Wild"],
+  [/\bTOTK\b/gi, "The Legend of Zelda Tears of the Kingdom"],
+  [/\bOBTS\b/gi, "Orbitals"],
+  [/\bMTF\b/gi, "Mario Tennis Fever"],
+  [/\bSMO\b/gi, "Super Mario Odyssey"],
 ];
 
 function cleanSearchTitle(title: string): string {

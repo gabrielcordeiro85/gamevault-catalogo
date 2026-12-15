@@ -11,6 +11,7 @@ import { lookupPlayStationTitleById } from "@/lib/title-id-lookup";
 import type { CatalogItem } from "@/lib/types";
 import {
   cleanGameTitle,
+  extractContextMetadata,
   isGenericHosterTitle,
   isMessyGameTitle,
   isTitleIdOnlyTitle,
@@ -160,10 +161,16 @@ export async function POST(request: NextRequest) {
             ? candidateTitle
             : item.title;
 
+        const titleCtx = extractContextMetadata(
+          `${item.title}\n${item.original_message ?? ""}`,
+          item.url
+        );
+
         const mergedTags = Array.from(
           new Set([
             ...item.tags,
             ...meta.tags,
+            ...titleCtx.detectedTags,
             ...(aiFallback?.tags ?? []),
           ])
         );

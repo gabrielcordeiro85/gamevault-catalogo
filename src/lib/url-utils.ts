@@ -621,8 +621,14 @@ export function extractContextMetadata(
     [/\bps4\b|CUSA\d{5}/i, "ps4"],
     [/\bps3\b|(?:BLUS|BLES|NPUB|NPEB)\d{5}/i, "ps3"],
     [/\bswitch\b|\bnsp\b|\bxci\b/i, "switch"],
-    [/\bfpkg\b/i, "fpkg"],
-    [/\bpkg\b/i, "pkg"],
+    [/\bexfat\b|\.exfat\b/i, "exfat"],
+    [/\bf?fpkg\b|\.f?fpkg\b/i, "fpkg"],
+    [/\bpkg\b|\.pkg\b/i, "pkg"],
+    [/\bzstd\b|\.zst(?:d)?\b/i, "zstd"],
+    [/\blz4\b|\.lz4\b/i, "lz4"],
+    [/\.rar\b/i, "rar"],
+    [/\.7z\b/i, "7z"],
+    [/\.zip\b/i, "zip"],
     [/dublad[oa]|brazilian portuguese|pt[\s-]?br/i, "pt-br"],
     [/tradu[çc][ãa]o|traduzid[oa]/i, "traducao"],
     [/\bdlc[s]?\b/i, "dlc"],
@@ -840,6 +846,8 @@ export function cleanGameTitle(rawTitle: string): string {
     .replace(/\bMK\s*11\b/gi, "Mortal Kombat 11")
     .replace(/\bMK\s*1\b/gi, "Mortal Kombat 1")
     .replace(/\bMKONE0*\b/gi, "Mortal Kombat 1")
+    .replace(/\bBOTW\b/gi, "The Legend of Zelda Breath of the Wild")
+    .replace(/\bOBTS\b/gi, "Orbitals")
     .replace(/(?<=[A-Za-z0-9])\.(?=[A-Za-z0-9])/g, (m, offset, full) => {
       // Replace dots between words like Street.Fighter.6.PS5 -> Street Fighter 6 PS5, but keep v1.00 / 4.xx
       const before = full.slice(Math.max(0, offset - 3), offset);
@@ -853,6 +861,7 @@ export function cleanGameTitle(rawTitle: string): string {
       if (/^\d+(?:[.,]\d+)?\s*(?:GB|MB|TB)$/i.test(text)) return " ";
       if (/^(?:PPSA|CUSA|BLUS|BLES|NPUB|NPEB|BCUS|BCES)\d{5}$/i.test(text)) return " ";
       if (/^v?\d+(?:\.\d+)+$/i.test(text)) return " ";
+      if (/^(?:DLPSGAME|SPSX|PSPKG|BP\d\.xx|exfat)/i.test(text)) return " ";
       if (KEEP_PAREN_RE.test(text)) return full;
       const words = text.split(/\s+/).filter(Boolean);
       if (words.length >= 4 || CHAT_WORDS_IN_PAREN_RE.test(text)) {
@@ -863,7 +872,8 @@ export function cleanGameTitle(rawTitle: string): string {
     .replace(/\[([^\]]+)\]/g, (full, inner: string) => {
       const text = inner.trim();
       if (!text) return " ";
-      if (/^(?:DLPSGAME|SPSX|PSPKG|BP\d\.xx|exfat)/i.test(text)) return " ";
+      if (/^(?:DLPSGAME|SPSX|PSPKG|BP\d\.xx|exfat|APR\s*-\s*EMU)/i.test(text)) return " ";
+      if (/^\d{2}\.\d{3}\.\d{3}$/.test(text)) return " ";
       if (KEEP_PAREN_RE.test(text)) return full;
       const words = text.split(/\s+/).filter(Boolean);
       if (words.length >= 4 || CHAT_WORDS_IN_PAREN_RE.test(text)) {
@@ -875,7 +885,9 @@ export function cleanGameTitle(rawTitle: string): string {
     .replace(/[-–—\s]*\bv\d{1,2}\.\d{2,3}(?:\.\d{3})?\b/gi, " ")
     .replace(/[-–—\s]*\b(?:\d\.xx|BP\d\.xx)\b/gi, " ")
     .replace(/[-–—\s]*\b\d+(?:[.,]\d+)?\s*(?:GB|MB|TB)\b/gi, " ")
-    .replace(/[-–—\s]*\b(?:Compressed|exfat|ffpkg)\b/gi, " ")
+    .replace(/[-–—\s]*\b(?:Compressed|exfat|ffpkg|fpkg|zstd|lz4)\b/gi, " ")
+    .replace(/[-–—\s]*\b[A-Z]{3,5}\d{5}\b/g, " ")
+    .replace(/[-–—\s]*\bV\d+\b/gi, " ")
     .replace(/\s+\bPS5\b(?=\s*[-–—]|$)/gi, " ")
     .replace(/\s+/g, " ")
     .trim()
@@ -988,17 +1000,20 @@ export function isTitleIdOnlyTitle(title: string): boolean {
 export function looksLikeRawFilename(title: string): boolean {
   const t = title.trim();
   return (
-    /\.(?:pkg|rar|zip|7z|iso|nsp|xci|apk|exfat|ffpkg)$/i.test(t) ||
-    /^(?:ffpkg|pkg|rar|zip)$/i.test(t) ||
+    /\.(?:pkg|rar|zip|7z|iso|nsp|xci|apk|exfat|ffpkg|fpkg|zstd|zst|lz4)$/i.test(t) ||
+    /^(?:ffpkg|fpkg|pkg|rar|zip|exfat|zstd|lz4)$/i.test(t) ||
     /^(?:EP|UP|JP|HP)\d{4}-(?:PPSA|CUSA)\d{5}/i.test(t) ||
     /\b(?:PPSA|CUSA|BLUS|BLES)\d{5}\b/i.test(t) ||
-    /\bv\d{2}\.\d{2,3}/i.test(t) ||
+    /\b[A-Z]{3,5}\d{5}\b/.test(t) ||
+    /^\[?\d{2}\.\d{3}\.\d{3}\]?$/.test(t) ||
+    /\bv?\d{2}\.\d{2,3}\.\d{3}/i.test(t) ||
     /\b(?:BP\d\.xx|\d\.xx)\b/i.test(t) ||
-    /\[(?:DLPSGAME|SPSX|PSPKG|BP\d|APR\s*-\s*EMU)/i.test(t) ||
+    /[\[(](?:DLPSGAME|SPSX|PSPKG|BP\d|APR\s*-\s*EMU)/i.test(t) ||
     /\.part\d+$/i.test(t) ||
     /^\d+(?:\.\d+)?\s*-\s*Game$/i.test(t) ||
-    /\b(?:PS5JBPINAS|MKONE0+|Compressed)\b/i.test(t) ||
+    /\b(?:PS5JBPINAS|MKONE0+|Compressed|FPKG)\b/i.test(t) ||
     /\b\d+(?:[.,]\d+)?\s*(?:GB|MB|TB)\b/i.test(t) ||
+    /^[A-Z0-9]{2,5}$/.test(t) ||
     (t.includes("_") && !t.includes(" "))
   );
 }
