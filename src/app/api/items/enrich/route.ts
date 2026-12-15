@@ -26,7 +26,13 @@ function isBadCachedCover(
   title?: string
 ): boolean {
   if (!url) return true;
-  if (/(?:vekoma|mk1101|\/apps\/518699\/)/i.test(url)) return true;
+  if (
+    /(?:vekoma|mk1101|\/apps\/518699\/|akirabox\.(?:com|to)\/.*opengraph-image)/i.test(
+      url
+    )
+  ) {
+    return true;
+  }
   if (title && /^hades$/i.test(title.trim()) && /\/apps\/1145350\//i.test(url)) {
     return true;
   }

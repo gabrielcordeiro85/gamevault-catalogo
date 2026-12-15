@@ -31,7 +31,12 @@ export async function POST(request: NextRequest) {
       if (!metadata.title || isMessyGameTitle(metadata.title)) {
         metadata.title = userTitle;
       }
-      if (!metadata.image_url) {
+      if (
+        !metadata.image_url ||
+        /akirabox|vikingfile|vik1ngf1le|mediafire|opengraph-image/i.test(
+          metadata.image_url
+        )
+      ) {
         metadata.image_url = await findAndStoreGameCover(userTitle);
       }
     }

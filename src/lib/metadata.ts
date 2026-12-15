@@ -567,6 +567,15 @@ export async function fetchUrlMetadata(
     }
 
     let imageUrl = resolveImageUrl(rawImage, finalUrl);
+    if (
+      imageUrl &&
+      (classified.source_type === "download" ||
+        /akirabox|vikingfile|vik1ngf1le|mediafire|datanodes|1fichier|gofile|filecrypt|opengraph-image/i.test(
+          imageUrl
+        ))
+    ) {
+      imageUrl = null;
+    }
     if (!imageUrl && resolvedTitle) {
       imageUrl = await findAndStoreGameCover(
         resolvedTitle,
