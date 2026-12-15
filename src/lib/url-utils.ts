@@ -98,6 +98,8 @@ const AD_OR_PROPAGANDA_HOSTS = [
   "threads.net",
   "mercadolivre.com.br",
   "mercadolivre.com",
+  "mercadolibre.com",
+  "meli.la",
   "mercadopago.com",
   "shopee.com.br",
   "s.shopee.com.br",

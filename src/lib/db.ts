@@ -40,6 +40,8 @@ const CATALOG_EXCLUDE_SQL = [
   "LOWER(url) NOT LIKE '%facebook.com%'",
   "LOWER(url) NOT LIKE '%fb.watch%'",
   "LOWER(url) NOT LIKE '%mercadolivre.com%'",
+  "LOWER(url) NOT LIKE '%mercadolibre.com%'",
+  "LOWER(url) NOT LIKE '%meli.la%'",
   "LOWER(url) NOT LIKE '%shopee.com%'",
   "LOWER(url) NOT LIKE '%amzn.to%'",
   "LOWER(COALESCE(site_name, '')) NOT IN ('youtube', 'x / twitter', 'twitter', 'x')",
