@@ -21,9 +21,16 @@ import {
 
 export const dynamic = "force-dynamic";
 
-function isBadCachedCover(url: string | null | undefined): boolean {
+function isBadCachedCover(
+  url: string | null | undefined,
+  title?: string
+): boolean {
   if (!url) return true;
-  return /(?:vekoma|mk1101|\/apps\/518699\/)/i.test(url);
+  if (/(?:vekoma|mk1101|\/apps\/518699\/)/i.test(url)) return true;
+  if (title && /^hades$/i.test(title.trim()) && /\/apps\/1145350\//i.test(url)) {
+    return true;
+  }
+  return false;
 }
 
 function shouldKeepExistingTitle(item: CatalogItem, fetchedTitle: string): boolean {
@@ -79,7 +86,7 @@ export async function POST(request: NextRequest) {
         for (const it of res.items) {
           if (excludeSet.has(it.id)) continue;
           const needsAttention =
-            isBadCachedCover(it.image_url) ||
+            isBadCachedCover(it.image_url, it.title) ||
             isMessyGameTitle(it.title) ||
             (it.description && isGenericHosterTitle(it.description)) ||
             (it.source_type === "download" && it.platform === "Multiplataforma");
@@ -194,10 +201,10 @@ export async function POST(request: NextRequest) {
           nextPlatform = "PS5";
         }
 
-        let nextImageUrl = isBadCachedCover(item.image_url)
+        let nextImageUrl = isBadCachedCover(item.image_url, item.title)
           ? meta.image_url
           : item.image_url;
-        if (!nextImageUrl || isBadCachedCover(nextImageUrl)) {
+        if (!nextImageUrl || isBadCachedCover(nextImageUrl, nextTitle)) {
           nextImageUrl = await findAndStoreGameCover(nextTitle, item.id);
         }
 

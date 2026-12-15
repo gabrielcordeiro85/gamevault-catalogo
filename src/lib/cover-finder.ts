@@ -31,6 +31,8 @@ function cleanSearchTitle(title: string): string {
     .trim();
 }
 
+const SEQUEL_TOKEN_RE = /^(?:[2-9]|1\d|ii|iii|iv|v|vi|vii|viii|ix|x)$/i;
+
 function titleTokensMatch(query: string, candidate: string): boolean {
   const qWords = query
     .toLowerCase()
@@ -38,13 +40,27 @@ function titleTokensMatch(query: string, candidate: string): boolean {
     .replace(/[^a-z0-9\s]/g, " ")
     .split(/\s+/)
     .filter((w) => w.length >= 2 || /^\d+$/.test(w));
-  const cNorm = ` ${candidate.toLowerCase().replace(/[\u00A0\s]+/g, " ").replace(/[^a-z0-9\s]/g, " ")} `;
+  const cWords = candidate
+    .toLowerCase()
+    .replace(/[\u00A0\s]+/g, " ")
+    .replace(/[^a-z0-9\s]/g, " ")
+    .split(/\s+/)
+    .filter(Boolean);
+  const cNorm = ` ${cWords.join(" ")} `;
   if (qWords.length === 0) return false;
 
   // All numeric tokens in query (e.g. 1, 6, 8, 11) must match exact word boundaries
   const numWords = qWords.filter((w) => /^\d+$/.test(w));
   for (const num of numWords) {
     if (!cNorm.includes(` ${num} `)) {
+      return false;
+    }
+  }
+
+  // Reject candidates that introduce a sequel number/roman numeral not present in query (e.g., Hades vs Hades II)
+  const qSet = new Set(qWords);
+  for (const cw of cWords) {
+    if (SEQUEL_TOKEN_RE.test(cw) && !qSet.has(cw)) {
       return false;
     }
   }
@@ -67,13 +83,24 @@ async function searchSteamCover(query: string): Promise<string | null> {
     const data = (await res.json()) as {
       items?: Array<{ id?: number; name?: string; tiny_image?: string }>;
     };
-    const match = (data.items ?? []).find(
+    const candidates = (data.items ?? []).filter(
       (item) =>
         item.id &&
         item.name &&
         (!item.tiny_image || item.tiny_image.includes("/apps/")) &&
         titleTokensMatch(query, item.name)
     );
+    const qLower = query.toLowerCase().trim();
+    candidates.sort((a, b) => {
+      const aExact = (a.name ?? "").toLowerCase().trim() === qLower ? 0 : 1;
+      const bExact = (b.name ?? "").toLowerCase().trim() === qLower ? 0 : 1;
+      if (aExact !== bExact) return aExact - bExact;
+      return (
+        Math.abs((a.name ?? "").length - query.length) -
+        Math.abs((b.name ?? "").length - query.length)
+      );
+    });
+    const match = candidates[0];
     if (!match?.id) return null;
 
     const headerUrl = `https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/${match.id}/header.jpg`;
