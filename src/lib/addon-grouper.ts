@@ -45,22 +45,25 @@ const VERSION_OR_NOISE_REST_RE =
   /^(?:v?\d+(?:\.\d+)*|\[?fix|patch|ps[345]|pkg|fpkg|\d+\s*(?:dlcs?|x)|para\s+ativa|ativa[cç][aã]o|em\s+pkg|\(pkg\))/i;
 
 const EXPLICIT_SUFFIX_RE =
-  /^(.+?)\s*(?:—|–|-|\|)\s*(?:-\s*)?(dlcs?(?:\s+unlocker|\s+pack|\s+para\s+ativa[cç][aã]o)?|update(?:\s*v?[\d.]+.*)?|atualiza[cç][aã]o.*|patch(?:\s*v?[\d.]+.*)?|back\s*-?\s*por[tk].*|fix.*|dublagem.*|tradu[cç][aã]o.*)$/i;
+  /^(.+?)\s*(?:—|–|-|\|)\s*(?:-\s*)?(dlcs?(?:\s+unlocker|\s+pack|\s+para\s+ativa[cç][aã]o)?|update(?:\s*v?[\d.]+.*)?|atualiza[cç][aã]o.*|patch(?:\s*v?[\d.]+.*)?|crack(?:\s*fix|\s+only)?.*|regfix.*|back\s*-?\s*por[tk].*|fix.*|dublagem.*|tradu[cç][aã]o.*)$/i;
 
 const EXPLICIT_PREFIX_RE =
-  /^(dlcs?|update(?:\s*v?[\d.]+)?|atualiza[cç][aã]o|patch(?:\s*v?[\d.]+)?|back\s*-?\s*por[tk](?:ing)?(?:\s*[\d.x+]+)?|fix(?:\s*[\d.x+]+)?|dublagem|tradu[cç][aã]o)\s*(?:—|–|-|:)\s*(.+)$/i;
+  /^(dlcs?|update(?:\s*v?[\d.]+)?|atualiza[cç][aã]o|patch(?:\s*v?[\d.]+)?|crack(?:\s*fix|\s+only)?|regfix|back\s*-?\s*por[tk](?:ing)?(?:\s*[\d.x+]+)?|fix(?:\s*[\d.x+]+)?|dublagem|tradu[cç][aã]o)\s*(?:—|–|-|:)\s*(.+)$/i;
 
 const EMBEDDED_UNLOCKER_RE = /^(.+?)\s+(?:v?[\d.]+\s+)?(dlc\s*unlocke?r?.*)$/i;
 
 const EMBEDDED_BACKPORT_RE =
   /^(.+?)\s+(?:\(?(?:v?[\d.]+\s+)?(back\s*-?\s*por[tk](?:ing)?(?:\s*(?:v?[\d.x+]+|ps[345]|fix))?)\)?)$/i;
 
+const EMBEDDED_CRACK_RE =
+  /^(.+?)\s+(?:\(?(?:crack(?:\s*fix|\s+only)?|regfix)\b.*)$/i;
+
 function classifyAddonKeyword(raw: string): ExtraLinkKind {
   const lower = raw.toLowerCase();
   if (/\bdlcs?\b/.test(lower)) return "dlc";
   if (/\b(?:back\s*-?\s*por[tk](?:ing)?|fix)\b/.test(lower)) return "backport";
   if (/\b(?:dublagem|tradu[cç][aã]o|dub)\b/.test(lower)) return "dub";
-  if (/\bpatch\b/.test(lower)) return "patch";
+  if (/\b(?:patch|crack(?:fix)?|regfix)\b/.test(lower)) return "patch";
   if (/\b(?:update|atualiza[cç][aã]o)\b/.test(lower)) return "update";
   return "other";
 }
@@ -153,6 +156,19 @@ export function detectAddonInfo(title: string): AddonInfo | null {
     );
     return {
       kind: "dlc",
+      addonLabel: trimmed,
+      baseNameHint: cleaned,
+    };
+  }
+
+  // 4. Embedded Crack / Regfix: "Split Fiction Crack PS5 - DUPLEX"
+  const crackMatch = trimmed.match(EMBEDDED_CRACK_RE);
+  if (crackMatch) {
+    const cleaned = cleanBaseHint(
+      crackMatch[1].replace(/\b(?:USA|EUR|JPN|PS4|PS5|PS3|PC)\b/gi, " ")
+    );
+    return {
+      kind: "patch",
       addonLabel: trimmed,
       baseNameHint: cleaned,
     };
