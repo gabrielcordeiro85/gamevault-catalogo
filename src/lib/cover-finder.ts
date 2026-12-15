@@ -15,6 +15,7 @@ const ABBREVIATION_MAP: Array<[RegExp, string]> = [
   [/\bOBTS\b/gi, "Orbitals"],
   [/\bMTF\b/gi, "Mario Tennis Fever"],
   [/\bSMO\b/gi, "Super Mario Odyssey"],
+  [/\beFootball\s+PES\s+2021(?:\s+SEASON)?(?:\s+UPDATE)?\b/gi, "eFootball PES 2021 Season Update"],
 ];
 
 function cleanSearchTitle(title: string): string {

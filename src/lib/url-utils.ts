@@ -357,6 +357,16 @@ export function classifyUrl(rawUrl: string): UrlClassification {
     };
   }
 
+  if (host === "swatec.com.br" || host.endsWith(".swatec.com.br")) {
+    return {
+      source_type: "playstation",
+      site_name: "Swatec Club",
+      category: "Loja / Catálogo",
+      platform: "PS5",
+      suggestedTags: ["swatec", "homebrew", "catalogo"],
+    };
+  }
+
   if (host.includes("playstation.com")) {
     return {
       source_type: "playstation",
@@ -425,6 +435,9 @@ export function classifyUrl(rawUrl: string): UrlClassification {
     ["akirabox.com", "AkiraBox"],
     ["filecrypt.cc", "FileCrypt"],
     ["datanodes.to", "DataNodes"],
+    ["datavaults.co", "DataVaults"],
+    ["zeppla.online", "Zeppla"],
+    ["dubsgamer.com", "DubsGamer"],
     ["rootz.so", "Rootz"],
     ["1024tera.com", "TeraBox"],
     ["terabox.com", "TeraBox"],
@@ -806,7 +819,7 @@ const NOISE_OR_CHAT_PATTERNS: RegExp[] = [
   /^(?:algu[eé]m|qual|onde|como|quando|por\s*que|pq|cad[eê]|ser[aá]|j[aá]\s+saiu|tem|funciona|pega|roda)\b.*\?\s*$/i,
   /^(?:por[eé]m|mas\s+(?:a\s+vers[ãa]o|o\s+jogo|esse|aqui)|ent[aã]o|na\s+verdade|pelo\s+menos|pior\s+que)\b/i,
   /^(?:tem\s+os\b|se\s+for\b|essa\s+vers[ãa]o\b|melhor\s+.+\s+j[aá]\s+feito|d[aá]\s+uma\s+segurada|preciso\s+testar|t[oô]\s+upando|algu[eé]m\s+lembra)\b/i,
-  /^(?:testa\s+ess[ae]\b|pois\s+essa\s+[eé]\b|tem\s+steam\s+na\s+pasta|olha\s+se\s+o\s+link|a[ií],\s*amigo)/i,
+  /^(?:testa\s+ess[ae]\b|pois\s+essa\s+[eé]\b|tem\s+steam\s+na\s+pasta|olha\s+se\s+o\s+link|a[ií],\s*amigo|s[oó]\s+falta\s+o\s+crack|t[aá]\s+bem\s+no\s+come[çc]o|s[oó]\s+usar\s+emulador)/i,
   /^(?:\[?(?:google\s+drive|google\s+docs)\]?|update|patch)$/i,
   /\b(?:tava\s+bugad[oa]|tenta\s+baixar|se\s+funciona\s+pra\s+voc[eê]|avisa\s+(?:a[ií]|aqui|n[oó]s)|pra\s+mim\s+tava|baixei\s+essa|na\s+minha\s+opn|minha\s+d[úu]vida\s+tamb[eé]m)\b/i,
   /^[-_=*~•.\s]+$/,
