@@ -2,8 +2,11 @@ import * as cheerio from "cheerio";
 import type { SourceType } from "./types";
 import {
   classifyUrl,
+  cleanGameFilename,
   deriveFallbackTitle,
   extractContextMetadata,
+  extractFilenameTitle,
+  isGenericHosterTitle,
   isSafePublicUrl,
 } from "./url-utils";
 
@@ -42,6 +45,171 @@ function isBlockedTitle(title: string): boolean {
 function cleanText(val: string | undefined | null): string {
   if (!val) return "";
   return val.replace(/\s+/g, " ").trim();
+}
+
+function extractFilenameFromContentDisposition(header: string | null): string | null {
+  if (!header) return null;
+  const utf8Match = header.match(/filename\*\s*=\s*(?:UTF-8''|utf-8'')([^;\r\n]+)/i);
+  if (utf8Match?.[1]) {
+    try {
+      return decodeURIComponent(utf8Match[1].replace(/^["']|["']$/g, "").trim());
+    } catch {
+      return utf8Match[1].replace(/^["']|["']$/g, "").trim();
+    }
+  }
+  const plainMatch = header.match(/filename\s*=\s*"([^"]+)"|filename\s*=\s*([^;\r\n]+)/i);
+  const raw = plainMatch?.[1] ?? plainMatch?.[2];
+  return raw ? raw.trim() : null;
+}
+
+function formatBytesToSize(bytesHeader: string | null): string | null {
+  if (!bytesHeader) return null;
+  const bytes = Number(bytesHeader);
+  if (!Number.isFinite(bytes) || bytes < 1024 * 1024) return null;
+  const gb = bytes / (1024 * 1024 * 1024);
+  if (gb >= 1) return `${gb.toFixed(2)} GB`;
+  const mb = bytes / (1024 * 1024);
+  return `${Math.round(mb)} MB`;
+}
+
+function escapeRegExp(str: string): string {
+  return str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function normalizeHosterCandidate(
+  candidate: string | undefined | null,
+  siteName: string
+): string | null {
+  let text = cleanText(candidate);
+  if (!text) return null;
+
+  const siteEsc = escapeRegExp(siteName);
+  text = text
+    .replace(new RegExp(`^${siteEsc}\\s*[-|—:]\\s*`, "i"), "")
+    .replace(new RegExp(`\\s*[-|—]\\s*${siteEsc}(?:\\s*[-|—:].*)?$`, "i"), "")
+    .replace(new RegExp(`\\s+(?:on|at|em|no)\\s+${siteEsc}$`, "i"), "")
+    .replace(/^(?:download|baixar|free\s+download)\s+(?:file\s*[:\-]?\s*)?/i, "")
+    .replace(/^(?:file|arquivo|name|nome)\s*[:\-]\s*/i, "")
+    .trim();
+
+  if (!text || text.length < 3) return null;
+  if (isBlockedTitle(text) || isGenericHosterTitle(text)) return null;
+
+  if (
+    /\.(?:pkg|rar|zip|7z|iso|nsp|xci|apk)$/i.test(text) ||
+    /[_+]/.test(text) ||
+    /[a-zA-Z]\.[a-zA-Z]/.test(text)
+  ) {
+    return cleanGameFilename(text);
+  }
+
+  const cleaned = text.replace(/\s+/g, " ").trim();
+  if (cleaned.length < 3 || isGenericHosterTitle(cleaned)) return null;
+  return cleaned.slice(0, 140);
+}
+
+function extractHosterMetadataFromDom(
+  $: cheerio.CheerioAPI,
+  rawTitle: string,
+  rawDescription: string,
+  siteName: string
+): { title: string | null; rawCandidate: string; domFileSize: string | null } {
+  const candidates: string[] = [];
+
+  const metaFilename =
+    cleanText($('meta[name="filename"]').attr("content")) ||
+    cleanText($('meta[property="og:filename"]').attr("content"));
+  if (metaFilename) candidates.push(metaFilename);
+
+  const dataAttrs = [
+    $("[data-filename]").first().attr("data-filename"),
+    $("[data-file-name]").first().attr("data-file-name"),
+    $("[data-name]").first().attr("data-name"),
+  ];
+  for (const attr of dataAttrs) {
+    const cleaned = cleanText(attr);
+    if (cleaned) candidates.push(cleaned);
+  }
+
+  const selectors = [
+    "#filename",
+    "#file-name",
+    "#file_name",
+    ".filename",
+    ".file-name",
+    ".file_name",
+    ".file-title",
+    ".download-filename",
+    ".download-title",
+    ".file-info h1",
+    ".file-info h2",
+    ".card-title",
+    "h1",
+    "h2",
+  ];
+  for (const sel of selectors) {
+    $(sel)
+      .slice(0, 3)
+      .each((_, el) => {
+        const txt = cleanText($(el).text());
+        if (txt && txt.length <= 220) {
+          candidates.push(txt);
+        }
+      });
+  }
+
+  $('script[type="application/ld+json"]')
+    .slice(0, 3)
+    .each((_, el) => {
+      try {
+        const json = JSON.parse($(el).text()) as Record<string, unknown>;
+        if (typeof json.name === "string") candidates.push(json.name);
+        if (typeof json.headline === "string") candidates.push(json.headline);
+      } catch {
+        // ignore invalid JSON-LD
+      }
+    });
+
+  if (rawDescription) {
+    const archiveInDesc = rawDescription.match(
+      /(?:download|baixar|file|arquivo|name|nome)?\s*[:\-]?\s*([^\n|]+?\.(?:pkg|rar|zip|7z|iso|nsp|xci|apk))/i
+    );
+    if (archiveInDesc?.[1]) {
+      candidates.push(archiveInDesc[1]);
+    }
+    const downloadOnDesc = rawDescription.match(
+      /Download\s+(.+?)\s+(?:on|at|no|em)\s+(?:VikingFile|AkiraBox|MediaFire|GoFile|Pixeldrain|DataNodes|1fichier|MEGA|Buzzheavier|KrakenFiles)/i
+    );
+    if (downloadOnDesc?.[1]) {
+      candidates.push(downloadOnDesc[1]);
+    }
+  }
+
+  let bestTitle: string | null = null;
+  let rawCandidate = "";
+  for (const cand of candidates) {
+    const normalized = normalizeHosterCandidate(cand, siteName);
+    if (normalized) {
+      bestTitle = normalized;
+      rawCandidate = cand;
+      break;
+    }
+  }
+
+  let domFileSize: string | null = null;
+  const sizeText = [
+    cleanText($(".filesize, .file-size, #filesize, #file-size, .size").first().text()),
+    rawDescription,
+    rawTitle,
+  ]
+    .filter(Boolean)
+    .join(" ");
+  const sizeMatch = sizeText.match(/\b(\d+(?:[.,]\d+)?\s*(?:GB|MB|TB))\b/i);
+  if (sizeMatch?.[1]) {
+    domFileSize = sizeMatch[1].replace(/\s+/g, " ").toUpperCase();
+  }
+
+  return { title: bestTitle, rawCandidate, domFileSize };
 }
 
 function resolveImageUrl(
@@ -226,10 +394,35 @@ export async function fetchUrlMetadata(
     }
 
     const contentType = res.headers.get("content-type")?.toLowerCase() ?? "";
+    const contentDispositionName = extractFilenameFromContentDisposition(
+      res.headers.get("content-disposition")
+    );
+    const contentLengthSize = formatBytesToSize(
+      res.headers.get("content-length")
+    );
+
     if (
       !contentType.includes("text/html") &&
       !contentType.includes("application/xhtml+xml")
     ) {
+      if (contentDispositionName) {
+        const cleanedCdTitle = cleanGameFilename(contentDispositionName);
+        const cdCtx = extractContextMetadata(contentDispositionName, res.url || rawUrl);
+        if (cleanedCdTitle) {
+          return {
+            ...baseResult,
+            title: cleanedCdTitle,
+            platform:
+              baseResult.platform === "Multiplataforma" || baseResult.platform === "Outro"
+                ? cdCtx.detectedPlatform ?? baseResult.platform
+                : baseResult.platform,
+            title_id: baseResult.title_id || cdCtx.titleId,
+            file_size: baseResult.file_size || cdCtx.fileSize || contentLengthSize,
+            tags: Array.from(new Set([...baseResult.tags, ...cdCtx.detectedTags])),
+            metadata_status: "fetched",
+          };
+        }
+      }
       return baseResult;
     }
 
@@ -257,18 +450,69 @@ export async function fetchUrlMetadata(
       $('meta[property="og:site_name"]').attr("content")
     );
 
+    const normalizedRawTitle = normalizeHosterCandidate(
+      rawTitle,
+      classified.site_name
+    );
+
+    const shouldInspectDom =
+      classified.source_type === "download" || !normalizedRawTitle;
+
+    const domMeta = shouldInspectDom
+      ? extractHosterMetadataFromDom(
+          $,
+          rawTitle,
+          rawDescription,
+          classified.site_name
+        )
+      : { title: null, rawCandidate: "", domFileSize: null };
+
+    const finalUrlTitle =
+      finalUrl !== rawUrl ? extractFilenameTitle(finalUrl) : null;
+    const cdTitle = contentDispositionName
+      ? cleanGameFilename(contentDispositionName)
+      : null;
+
     const validTitle =
-      rawTitle && !isBlockedTitle(rawTitle) ? rawTitle.slice(0, 140) : "";
+      (normalizedRawTitle && !isGenericHosterTitle(normalizedRawTitle)
+        ? normalizedRawTitle
+        : null) ||
+      domMeta.title ||
+      cdTitle ||
+      finalUrlTitle ||
+      "";
+
+    const pageCtx = extractContextMetadata(
+      [rawTitle, domMeta.rawCandidate, contentDispositionName, rawDescription]
+        .filter(Boolean)
+        .join("\n"),
+      finalUrl
+    );
 
     const imageUrl = resolveImageUrl(rawImage, finalUrl);
-    const hasUsefulData = Boolean(validTitle || rawDescription || imageUrl);
+    const usefulDescription =
+      rawDescription && !isGenericHosterTitle(rawDescription)
+        ? rawDescription.slice(0, 500)
+        : "";
+    const hasUsefulData = Boolean(validTitle || imageUrl || usefulDescription);
 
     return {
       ...baseResult,
       title: validTitle || baseResult.title,
-      description: rawDescription.slice(0, 500),
+      description: usefulDescription,
       image_url: imageUrl,
       site_name: ogSiteName || baseResult.site_name,
+      platform:
+        baseResult.platform === "Multiplataforma" || baseResult.platform === "Outro"
+          ? pageCtx.detectedPlatform ?? baseResult.platform
+          : baseResult.platform,
+      title_id: baseResult.title_id || pageCtx.titleId,
+      file_size:
+        baseResult.file_size ||
+        pageCtx.fileSize ||
+        domMeta.domFileSize ||
+        contentLengthSize,
+      tags: Array.from(new Set([...baseResult.tags, ...pageCtx.detectedTags])),
       metadata_status: hasUsefulData ? "fetched" : "failed",
     };
   } catch {

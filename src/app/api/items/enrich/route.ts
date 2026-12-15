@@ -3,43 +3,32 @@ import { requireAdmin } from "@/lib/admin-auth";
 import { getDb } from "@/lib/db";
 import { fetchUrlMetadata } from "@/lib/metadata";
 import type { CatalogItem } from "@/lib/types";
+import { isGenericHosterTitle, scoreTitleQuality } from "@/lib/url-utils";
 
 export const dynamic = "force-dynamic";
 
-const GENERIC_HOSTER_TITLES = [
-  "vikingfile",
-  "akirabox",
-  "filecrypt",
-  "datanodes",
-  "mediafire",
-  "1fichier",
-  "gofile",
-  "pixeldrain",
-  "google drive",
-  "mega",
-  "rootz",
-  "terabox",
-  "transfer.it",
-  "link-vault",
-];
-
 function shouldKeepExistingTitle(item: CatalogItem, fetchedTitle: string): boolean {
-  const currentLower = item.title.toLowerCase();
-  const fetchedLower = fetchedTitle.toLowerCase();
-
-  const currentIsGeneric =
-    currentLower.endsWith("— link") || currentLower.startsWith("http");
-
-  const fetchedIsHosterHome = GENERIC_HOSTER_TITLES.some(
-    (h) => fetchedLower === h || fetchedLower.startsWith(`${h} -`) || fetchedLower.startsWith(`${h} |`)
-  );
-
-  if (fetchedIsHosterHome && !currentIsGeneric) {
+  const trimmedFetched = fetchedTitle.trim();
+  if (!trimmedFetched || isGenericHosterTitle(trimmedFetched)) {
     return true;
   }
 
-  if (item.source_type === "download" && !currentIsGeneric && item.original_message) {
-    return true;
+  const currentLower = item.title.toLowerCase();
+  const currentIsGeneric =
+    currentLower.endsWith("— link") ||
+    currentLower.startsWith("http") ||
+    isGenericHosterTitle(item.title);
+
+  if (currentIsGeneric) {
+    return false;
+  }
+
+  if (item.source_type === "download" && item.original_message) {
+    const existingScore = scoreTitleQuality(item.title, item.site_name);
+    const fetchedScore = scoreTitleQuality(trimmedFetched, item.site_name);
+    if (fetchedScore <= existingScore + 15) {
+      return true;
+    }
   }
 
   return false;
@@ -85,11 +74,19 @@ export async function POST(request: NextRequest) {
           new Set([...item.tags, ...meta.tags])
         );
 
+        const nextPlatform =
+          (item.platform === "Multiplataforma" || item.platform === "Outro") &&
+          meta.platform !== "Multiplataforma" &&
+          meta.platform !== "Outro"
+            ? meta.platform
+            : item.platform;
+
         const updated = await db.updateItem(item.id, {
           title: nextTitle,
           description: item.description || meta.description,
           image_url: item.image_url || meta.image_url,
           site_name: meta.site_name || item.site_name,
+          platform: nextPlatform,
           price_info: item.price_info || meta.price_info,
           title_id: item.title_id || meta.title_id,
           file_size: item.file_size || meta.file_size,

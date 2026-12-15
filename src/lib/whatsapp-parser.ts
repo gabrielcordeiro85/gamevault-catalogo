@@ -6,6 +6,7 @@ import {
   cleanMessageText,
   deriveFallbackTitle,
   extractContextMetadata,
+  extractRequestedGameFromText,
   isNoiseOrConversationalLine,
   isYouTubeUrl,
   normalizeUrl,
@@ -175,7 +176,48 @@ function extractMessageHeader(text: string): string | undefined {
       return cleaned;
     }
   }
+  for (const line of lines) {
+    if (/https?:\/\//i.test(line)) continue;
+    const requested = extractRequestedGameFromText(line);
+    if (requested) return requested;
+  }
   return undefined;
+}
+
+function extractTextHintCandidate(text: string): string | undefined {
+  const lines = text.split(/\n/);
+  for (const line of lines) {
+    if (/https?:\/\//i.test(line)) continue;
+    const cleaned = cleanMessageText(line);
+    if (
+      cleaned.length >= 3 &&
+      cleaned.length <= 90 &&
+      !isNoiseOrConversationalLine(cleaned)
+    ) {
+      return cleaned;
+    }
+  }
+  for (const line of lines) {
+    if (/https?:\/\//i.test(line)) continue;
+    const requested = extractRequestedGameFromText(line);
+    if (requested) return requested;
+  }
+  return undefined;
+}
+
+function parseSentAtMs(sentAt: string | null): number | null {
+  if (!sentAt) return null;
+  const ms = Date.parse(sentAt);
+  return Number.isNaN(ms) ? null : ms;
+}
+
+function isWithinTimeWindow(
+  aMs: number | null,
+  bMs: number | null,
+  windowMs: number
+): boolean {
+  if (aMs === null || bMs === null) return true;
+  return Math.abs(bMs - aMs) <= windowMs;
 }
 
 function getHostname(rawUrl: string): string {
@@ -256,39 +298,78 @@ function buildEntriesFromMessages(messages: RawMessage[]): {
   const entries: ParsedLinkEntry[] = [];
   const lastTextMsgBySender = new Map<
     string,
-    { text: string; sentAtMs: number | null }
+    { text: string; rawText: string; sentAtMs: number | null }
   >();
+  let lastTextMsgGlobal: {
+    sender: string | null;
+    text: string;
+    rawText: string;
+    sentAtMs: number | null;
+  } | null = null;
 
-  for (const msg of messages) {
+  for (let msgIdx = 0; msgIdx < messages.length; msgIdx++) {
+    const msg = messages[msgIdx];
     const urlMatches = Array.from(msg.text.matchAll(URL_RE));
 
     if (urlMatches.length === 0) {
-      if (msg.sender) {
-        const cleaned = cleanMessageText(msg.text);
-        if (cleaned.length >= 3 && !isNoiseOrConversationalLine(cleaned)) {
-          const sentAtMs = msg.sentAt ? Date.parse(msg.sentAt) : null;
+      const hint = extractTextHintCandidate(msg.text);
+      if (hint) {
+        const sentAtMs = parseSentAtMs(msg.sentAt);
+        lastTextMsgGlobal = {
+          sender: msg.sender,
+          text: hint,
+          rawText: msg.text,
+          sentAtMs,
+        };
+        if (msg.sender) {
           lastTextMsgBySender.set(msg.sender, {
-            text: cleaned,
-            sentAtMs: Number.isNaN(sentAtMs ?? NaN) ? null : sentAtMs,
+            text: hint,
+            rawText: msg.text,
+            sentAtMs,
           });
         }
       }
       continue;
     }
 
+    const curMs = parseSentAtMs(msg.sentAt);
     let prevMessageHint: string | undefined;
+    let prevHintRawText: string | undefined;
+
     if (msg.sender) {
-      const prev = lastTextMsgBySender.get(msg.sender);
-      if (prev) {
-        const curMs = msg.sentAt ? Date.parse(msg.sentAt) : null;
-        if (
-          prev.sentAtMs === null ||
-          curMs === null ||
-          Math.abs(curMs - prev.sentAtMs) <= 90_000
-        ) {
-          prevMessageHint = prev.text;
+      const prevSameSender = lastTextMsgBySender.get(msg.sender);
+      if (prevSameSender && isWithinTimeWindow(prevSameSender.sentAtMs, curMs, 180_000)) {
+        prevMessageHint = prevSameSender.text;
+        prevHintRawText = prevSameSender.rawText;
+      }
+    }
+
+    if (
+      !prevMessageHint &&
+      lastTextMsgGlobal &&
+      isWithinTimeWindow(lastTextMsgGlobal.sentAtMs, curMs, 120_000)
+    ) {
+      prevMessageHint = lastTextMsgGlobal.text;
+      prevHintRawText = lastTextMsgGlobal.rawText;
+    }
+
+    let lookaheadHint: string | undefined;
+    let lookaheadRawText: string | undefined;
+    if (msg.sender) {
+      const nextMsg = messages[msgIdx + 1];
+      if (
+        nextMsg &&
+        nextMsg.sender === msg.sender &&
+        !URL_RE.test(nextMsg.text) &&
+        isWithinTimeWindow(curMs, parseSentAtMs(nextMsg.sentAt), 60_000)
+      ) {
+        const nextHint = extractTextHintCandidate(nextMsg.text);
+        if (nextHint) {
+          lookaheadHint = nextHint;
+          lookaheadRawText = nextMsg.text;
         }
       }
+      URL_RE.lastIndex = 0;
     }
 
     const messageHeader = extractMessageHeader(msg.text);
@@ -345,7 +426,7 @@ function buildEntriesFromMessages(messages: RawMessage[]): {
           ? extractContextMetadata(messageHeader, cleanedUrl)
           : null;
 
-      const title = deriveFallbackTitle(
+      let title = deriveFallbackTitle(
         cleanedUrl,
         localBlock,
         messageHeader,
@@ -353,8 +434,30 @@ function buildEntriesFromMessages(messages: RawMessage[]): {
         prevMessageHint
       );
 
+      let usedLookahead = false;
+      if (
+        lookaheadHint &&
+        scoreTitleQuality(title, classified.site_name) <= 35
+      ) {
+        title = lookaheadHint.length > 100
+          ? `${lookaheadHint.slice(0, 97).trim()}...`
+          : lookaheadHint;
+        usedLookahead = true;
+      }
+
+      const contextSourceText = usedLookahead ? lookaheadRawText : prevHintRawText;
+      const extraCtx =
+        contextSourceText &&
+        (!ctx.detectedPlatform || !ctx.titleId)
+          ? extractContextMetadata(contextSourceText, cleanedUrl)
+          : null;
+
       const mergedTags = Array.from(
-        new Set([...classified.suggestedTags, ...ctx.detectedTags])
+        new Set([
+          ...classified.suggestedTags,
+          ...ctx.detectedTags,
+          ...(extraCtx?.detectedTags ?? []),
+        ])
       );
 
       const originalSnippet =
@@ -372,14 +475,15 @@ function buildEntriesFromMessages(messages: RawMessage[]): {
         platform:
           ctx.detectedPlatform ??
           headerCtx?.detectedPlatform ??
+          extraCtx?.detectedPlatform ??
           classified.platform,
         tags: mergedTags,
         extra_links: [],
         sender: msg.sender,
         sent_at: msg.sentAt,
         original_message: originalSnippet,
-        title_id: ctx.titleId,
-        file_size: ctx.fileSize,
+        title_id: ctx.titleId ?? extraCtx?.titleId ?? null,
+        file_size: ctx.fileSize ?? extraCtx?.fileSize ?? null,
       };
 
       const existing = entryByNormalized.get(normalized);

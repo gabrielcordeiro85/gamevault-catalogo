@@ -613,12 +613,91 @@ const GENERIC_PART_RE =
 
 const BARE_LINK_WORD_RE = /^(?:link|links|baixar|download)$/i;
 
+const GENERIC_HOSTER_NAMES = [
+  "vikingfile",
+  "vik1ngf1le",
+  "vik1ngfile",
+  "akirabox",
+  "filecrypt",
+  "datanodes",
+  "mediafire",
+  "1fichier",
+  "gofile",
+  "pixeldrain",
+  "google drive",
+  "mega",
+  "rootz",
+  "terabox",
+  "1024tera",
+  "transfer.it",
+  "link-vault",
+  "buzzheavier",
+  "krakenfiles",
+  "mocha",
+  "gamedrive",
+  "vimm's lair",
+  "cdromance",
+  "myrient",
+  "internet archive",
+];
+
+const GENERIC_HOSTER_PHRASES_RE =
+  /^(?:download\s+file|free\s+file\s+hosting|fast\s+and\s+free\s+file\s+hosting|cloud\s+storage|upload\s+and\s+share|file\s+not\s+found|404\s+not\s+found|arquivo\s+n[ãa]o\s+encontrado|link\s+expirado|file\s+removed|error\s*\d*)$/i;
+
+export function isGenericHosterTitle(title: string): boolean {
+  const cleaned = title.replace(/\s+/g, " ").trim().toLowerCase();
+  if (!cleaned) return true;
+  if (GENERIC_HOSTER_PHRASES_RE.test(cleaned)) return true;
+
+  return GENERIC_HOSTER_NAMES.some((hoster) => {
+    if (cleaned === hoster) return true;
+    if (
+      cleaned.startsWith(`${hoster} -`) ||
+      cleaned.startsWith(`${hoster} |`) ||
+      cleaned.startsWith(`${hoster}:`) ||
+      cleaned.startsWith(`${hoster} —`)
+    ) {
+      return true;
+    }
+    if (
+      cleaned.endsWith(`- ${hoster}`) ||
+      cleaned.endsWith(`| ${hoster}`) ||
+      cleaned.endsWith(`— ${hoster}`)
+    ) {
+      // Only treat "<prefix> - <hoster>" as generic if prefix is also generic/short boilerplate
+      const prefix = cleaned
+        .replace(new RegExp(`(?:[-|—]\\s*${hoster.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")})$`), "")
+        .trim();
+      if (
+        !prefix ||
+        GENERIC_HOSTER_PHRASES_RE.test(prefix) ||
+        /^(?:download|baixar|file|arquivo|share|upload|free|welcome)$/i.test(prefix)
+      ) {
+        return true;
+      }
+    }
+    return false;
+  });
+}
+
 const NOISE_OR_CHAT_PATTERNS: RegExp[] = [
   /^(?:lista\s+de\b|pacot[ãa]o\b|atualiza[çc][ãa]o\b|em\s+prepara[çc][ãa]o\b|em\s+breve\b|observa[çc][ãa]o\b|caso\s+seja\s+solicitada|bom\s+jogo|aproveitem|novos\s+ports|refeito\b|leia\s+o\s+modo)/i,
-  /^(?:dlpsgame|superpsx|vikingfile|akirabox|mediafire|filecrypt|datanodes|1fichier|gofile|pixeldrain|mega|google\s*drive|rootz|terabox|pspkg|link-vault)(?:\.(?:com|to|cc|so|nz|org))?$/i,
+  /^(?:dlpsgame|superpsx|vikingfile|vik1ngf1le|akirabox|mediafire|filecrypt|datanodes|1fichier|gofile|pixeldrain|mega|google\s*drive|rootz|terabox|1024tera|pspkg|link-vault|buzzheavier|krakenfiles)(?:\.(?:com|to|cc|so|nz|org|online|io|site))?$/i,
   /^(?:title\s*id|id|tamanho|size|formato|[áa]udio|audio|legendas|idioma|icones|[íi]cones|regi[ãa]o|firmware(?:\s+necess[áa]rio)?|rede|cr[ée]ditos|senha)\s*[:\-]/i,
   /^(?:sem\s+a\s+necessidade\b|tempo\s+de\s+prepara[çc][ãa]o\b)/i,
   /^(?:a[ií]\s+irm[ãa]o|se\s+algu[eé]m\s+quiser|link\s+sem\s+an[úu]ncios|fala,?\s*galera|boa\s+tarde|bom\s+dia|boa\s+noite|obrigad[oa]|valeu|vlw|t[aá]\s+na\s+m[aã]o|segue\b|olha\b|em\s+geral\b|galera\s+baixei|ser[áa]\s+que|mano\s+n[ãa]o|quem\s+quiser|t[aá]\s+a[ií]|aqui\s+est[aá]|baixe\s+aqui|link\s+aqui|esse\s+aqui|mandei\s+a[ií]|tmj\b|show\b|top\b)/i,
+  /^(?:salve\b|e\s+a[ií]\b|eae\b|opa\b|blz\b|beleza\b|suave\b|tranquilo\b|tudo\s+bem|oi\b|ol[aá]\b|agradec|muito\s+bom|brabo\b|monstro\b|mito\b|lenda\b|perfeito\b|excelente\b|massa\b|dahora\b|da\s+hora\b|sim\b|n[aã]o\b|talvez\b|acho\s+que\b|verdade\b|exato\b|isso\s+mesmo|pois\s+[eé]\b|com\s+certeza\b)/i,
+  /^(?:k{2,}|h(?:a|e){2,}|r(?:s){2,})$/i,
+  /^(?:algu[eé]m\s+(?:tem|sabe|consegue|pode|viu|jogou|testou|baixou|a[ií]|quer)|quem\s+(?:a[ií]|sabe|tem|quer)|(?:eu\s+)?(?:quero|queria|preciso|procuro|t[oô]\s+procurando|tava\s+procurando|achei|encontrei|testei|baixei|zerei|instalei|joguei)\b)/i,
+  /^(?:(?:aqui|esse|essa|este|esta|aquele|aquela|o\s+meu|no\s+meu|pra\s+mim|para\s+mim|comigo)\s+(?:t[aá]|est[aá]|deu|funcionou|rodou|travou|n[aã]o)\b)/i,
+  /^(?:(?:manda|envia|passa|posta|solta|joga|bota|coloca|sobe|upa)\s+(?:a[ií]|o\s+link|esse|essa|por\s+favor|pfv|pf)\b|por\s+favor\b|pfv\b)/i,
+  /^(?:t[aá]\s+(?:a[ií]|na\s+m[aã]o|no\s+jeito|funcionando|off|offline|on|online|quebrado|caindo|lento)|link\s+(?:off|quebrado|novo|atualizado|direto|do\s+drive|do\s+mega|sem\s+an[úu]ncio))/i,
+  /^(?:testa\s+a[ií]|v[eê]\s+se|confere\s+a[ií]|d[aá]\s+uma\s+olhada|consegui\b|conseguiram\b|deu\s+(?:certo|erro|ruim|bom)|n[aã]o\s+(?:sei|consegui|achei|funfa|funciona|abre|instala|baixa|tem|deu|precisa|esquece)\b)/i,
+  /^(?:s[oó]\s+(?:baixar|extrair|instalar|copiar|jogar|testar|avisando|lembrando)|se\s+(?:algu[eé]m|precisar|quiser|der|tiver|puder)\b)/i,
+  /^(?:(?:galera|pessoal|rapaziada|gurizada|amigos|irm[aã]o|mano|cara|parceiro|chefe|mestre|patr[aã]o)[,!\s])/i,
+  /^(?:acabei\s+de|acabou\s+de|saiu\s+agora|dispon[ií]vel\s+no|postado\s+no|upado\s+no|reupado\b|senha\s+(?:[eé]|do\s+arquivo)|extra[ií]r\s+com|usar\s+o\s+winrar|descompactar\b)/i,
+  /^(?:mensagem\s+apagada|esta\s+mensagem\s+foi\s+apagada|this\s+message\s+was\s+deleted|aguardando\s+mensagem)/i,
+  /^(?:algu[eé]m|qual|onde|como|quando|por\s*que|pq|cad[eê]|ser[aá]|j[aá]\s+saiu|tem|funciona|pega|roda)\b.*\?\s*$/i,
   /^[-_=*~•.\s]+$/,
   /^https?:\/\//i,
 ];
@@ -626,10 +705,80 @@ const NOISE_OR_CHAT_PATTERNS: RegExp[] = [
 export function isNoiseOrConversationalLine(line: string): boolean {
   const trimmed = line.trim();
   if (trimmed.length < 2) return true;
-  return NOISE_OR_CHAT_PATTERNS.some((re) => re.test(trimmed));
+  if (NOISE_OR_CHAT_PATTERNS.some((re) => re.test(trimmed))) return true;
+  // Multi-word questions ending with '?' are almost always chat, not game titles
+  if (/\?\s*$/.test(trimmed) && trimmed.split(/\s+/).length >= 3) return true;
+  return false;
+}
+
+const REQUESTED_GAME_PATTERNS: RegExp[] = [
+  /(?:algu[eé]m\s+(?:tem|consegue|sabe\s+onde\s+tem|posta|manda)|tem\s+como\s+(?:mandar|postar)|preciso|procuro|t[oô]\s+procurando|tava\s+procurando|queria|quero|manda|envia|passa|posta|solta|upa)\s+(?:o\s+link\s+(?:do|da|de)|link\s+(?:do|da|de)|o\s+jogo|o|a|do|da|de)?\s*[:\-]?\s*(.+)/i,
+  /(?:link\s+(?:do|da|de))\s+(.+)/i,
+];
+
+export function extractRequestedGameFromText(text: string): string | null {
+  const cleaned = cleanMessageText(text);
+  if (!cleaned || cleaned.length > 140) return null;
+
+  for (const re of REQUESTED_GAME_PATTERNS) {
+    const match = cleaned.match(re);
+    if (!match?.[1]) continue;
+    const candidate = match[1]
+      .replace(/[?!.]+$/g, "")
+      .replace(/\b(?:por\s+favor|pfv|pf|galera|pessoal|rapaziada|mano|irm[aã]o|algu[eé]m|a[ií]|no\s+grupo)\b/gi, " ")
+      .replace(/\s+/g, " ")
+      .trim()
+      .replace(/^[-–—:•*|\s]+|[-–—:•*|\s]+$/g, "");
+
+    if (
+      candidate.length >= 3 &&
+      candidate.length <= 80 &&
+      !isNoiseOrConversationalLine(candidate) &&
+      !GENERIC_PART_RE.test(candidate) &&
+      !isGenericHosterTitle(candidate)
+    ) {
+      return candidate;
+    }
+  }
+  return null;
 }
 
 const ARCHIVE_EXT_RE = /\.(?:pkg|rar|zip|7z|iso|nsp|xci|apk)$/i;
+
+export function cleanGameFilename(rawName: string): string | null {
+  let decoded = rawName.trim();
+  try {
+    decoded = decodeURIComponent(decoded).trim();
+  } catch {
+    // keep rawName if malformed percent-encoding
+  }
+
+  if (!decoded) return null;
+
+  const cleaned = decoded
+    .replace(ARCHIVE_EXT_RE, "")
+    .replace(/\.(?:html|htm|php)$/i, "")
+    .replace(/\[(?:SPSX|PSPKG\.com|DLPSGAME|Telegram[^\]]*)\]/gi, " ")
+    .replace(/\b(?:A0\d{3}|V0\d{3}|RJF|MJL|romhunter|BKP\d\.xx|EUR|USA)\b/gi, " ")
+    .replace(/\(BKP[^)]*\)/gi, " ")
+    .replace(/\(\s*\d+(?:[.,]\d+)?\s*(?:GB|MB|TB)\s*\)/gi, " ")
+    .replace(/[_+]+/g, " ")
+    .replace(/(?<=[a-zA-Z])\.(?=[a-zA-Z])/g, " ")
+    .replace(/\s*-\s*/g, " - ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/^[-–—\s]+|[-–—\s]+$/g, "");
+
+  if (
+    cleaned.length < 3 ||
+    isNoiseOrConversationalLine(cleaned) ||
+    isGenericHosterTitle(cleaned)
+  ) {
+    return null;
+  }
+
+  return cleaned.length > 100 ? `${cleaned.slice(0, 97).trim()}...` : cleaned;
+}
 
 export function extractFilenameTitle(rawUrl: string): string | null {
   try {
@@ -677,24 +826,7 @@ export function extractFilenameTitle(rawUrl: string): string | null {
       return null;
     }
 
-    const cleaned = decoded
-      .replace(ARCHIVE_EXT_RE, "")
-      .replace(/\.(?:html|htm|php)$/i, "")
-      .replace(/\[(?:SPSX|PSPKG\.com|DLPSGAME|Telegram[^\]]*)\]/gi, " ")
-      .replace(/\b(?:A0\d{3}|V0\d{3}|RJF|MJL|romhunter|BKP\d\.xx|EUR|USA)\b/gi, " ")
-      .replace(/\(BKP[^)]*\)/gi, " ")
-      .replace(/[_+]+/g, " ")
-      .replace(/(?<=[a-zA-Z])\.(?=[a-zA-Z])/g, " ")
-      .replace(/\s*-\s*/g, " - ")
-      .replace(/\s+/g, " ")
-      .trim()
-      .replace(/^[-–—\s]+|[-–—\s]+$/g, "");
-
-    if (cleaned.length < 3 || isNoiseOrConversationalLine(cleaned)) {
-      return null;
-    }
-
-    return cleaned.length > 100 ? `${cleaned.slice(0, 97).trim()}...` : cleaned;
+    return cleanGameFilename(decoded);
   } catch {
     return null;
   }
