@@ -786,6 +786,8 @@ const NOISE_OR_CHAT_PATTERNS: RegExp[] = [
   /^(?:acabei\s+de|acabou\s+de|saiu\s+agora|dispon[ií]vel\s+no|postado\s+no|upado\s+no|reupado\b|senha\s+(?:[eé]|do\s+arquivo)|extra[ií]r\s+com|usar\s+o\s+winrar|descompactar\b)/i,
   /^(?:mensagem\s+apagada|esta\s+mensagem\s+foi\s+apagada|this\s+message\s+was\s+deleted|aguardando\s+mensagem)/i,
   /^(?:algu[eé]m|qual|onde|como|quando|por\s*que|pq|cad[eê]|ser[aá]|j[aá]\s+saiu|tem|funciona|pega|roda)\b.*\?\s*$/i,
+  /^(?:por[eé]m|mas\s+(?:a\s+vers[ãa]o|o\s+jogo|esse|aqui)|ent[aã]o|na\s+verdade|pelo\s+menos|pior\s+que)\b/i,
+  /\b(?:tava\s+bugad[oa]|tenta\s+baixar|se\s+funciona\s+pra\s+voc[eê]|avisa\s+(?:a[ií]|aqui|n[oó]s)|pra\s+mim\s+tava|baixei\s+essa)\b/i,
   /^[-_=*~•.\s]+$/,
   /^https?:\/\//i,
 ];
@@ -796,6 +798,16 @@ export function isNoiseOrConversationalLine(line: string): boolean {
   if (NOISE_OR_CHAT_PATTERNS.some((re) => re.test(trimmed))) return true;
   // Multi-word questions ending with '?' are almost always chat, not game titles
   if (/\?\s*$/.test(trimmed) && trimmed.split(/\s+/).length >= 3) return true;
+  // Long Portuguese conversational sentences (8+ words with casual pronouns/verbs)
+  const words = trimmed.split(/\s+/).filter(Boolean);
+  if (
+    words.length >= 8 &&
+    /\b(?:eu|voc[eê]|pra|tava|baixei|tenta|avisa|funciona|bugad[oa]|por[eé]m|porque|aqui)\b/i.test(
+      trimmed
+    )
+  ) {
+    return true;
+  }
   return false;
 }
 
