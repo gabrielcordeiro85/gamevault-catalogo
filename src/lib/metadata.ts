@@ -1,4 +1,8 @@
 import * as cheerio from "cheerio";
+import {
+  extractGameMetadataWithAI,
+  isAiEnrichmentConfigured,
+} from "./ai-title-extractor";
 import type { SourceType } from "./types";
 import {
   classifyUrl,
@@ -391,6 +395,27 @@ export async function fetchUrlMetadata(
     });
 
     if (!res.ok) {
+      if (isAiEnrichmentConfigured()) {
+        const aiMeta = await extractGameMetadataWithAI({
+          url: rawUrl,
+          siteName: classified.site_name,
+          currentTitle: baseResult.title,
+          originalMessage,
+        });
+        if (aiMeta?.title) {
+          return {
+            ...baseResult,
+            title: aiMeta.title,
+            platform:
+              baseResult.platform === "Multiplataforma" || baseResult.platform === "Outro"
+                ? aiMeta.platform ?? baseResult.platform
+                : baseResult.platform,
+            title_id: baseResult.title_id || aiMeta.title_id,
+            tags: Array.from(new Set([...baseResult.tags, ...aiMeta.tags])),
+            metadata_status: "fetched",
+          };
+        }
+      }
       return baseResult;
     }
 
@@ -474,7 +499,7 @@ export async function fetchUrlMetadata(
       ? cleanGameFilename(contentDispositionName)
       : null;
 
-    const validTitle =
+    let validTitle =
       (normalizedRawTitle && !isGenericHosterTitle(normalizedRawTitle)
         ? normalizedRawTitle
         : null) ||
@@ -482,6 +507,34 @@ export async function fetchUrlMetadata(
       cdTitle ||
       finalUrlTitle ||
       "";
+
+    let aiMeta: Awaited<ReturnType<typeof extractGameMetadataWithAI>> = null;
+    if (
+      isAiEnrichmentConfigured() &&
+      (!validTitle || classified.source_type === "download")
+    ) {
+      const domSnippet = [
+        cleanText($("h1").first().text()),
+        cleanText($("h2").first().text()),
+        domMeta.rawCandidate,
+      ]
+        .filter(Boolean)
+        .join(" | ");
+
+      aiMeta = await extractGameMetadataWithAI({
+        url: finalUrl,
+        siteName: ogSiteName || classified.site_name,
+        currentTitle: validTitle || baseResult.title,
+        originalMessage,
+        pageTitle: rawTitle,
+        pageDescription: rawDescription,
+        domSnippet,
+      });
+
+      if (aiMeta?.title && !validTitle) {
+        validTitle = aiMeta.title;
+      }
+    }
 
     const pageCtx = extractContextMetadata(
       [rawTitle, domMeta.rawCandidate, contentDispositionName, rawDescription]
@@ -505,18 +558,41 @@ export async function fetchUrlMetadata(
       site_name: ogSiteName || baseResult.site_name,
       platform:
         baseResult.platform === "Multiplataforma" || baseResult.platform === "Outro"
-          ? pageCtx.detectedPlatform ?? baseResult.platform
+          ? pageCtx.detectedPlatform ?? aiMeta?.platform ?? baseResult.platform
           : baseResult.platform,
-      title_id: baseResult.title_id || pageCtx.titleId,
+      title_id: baseResult.title_id || pageCtx.titleId || aiMeta?.title_id || null,
       file_size:
         baseResult.file_size ||
         pageCtx.fileSize ||
         domMeta.domFileSize ||
         contentLengthSize,
-      tags: Array.from(new Set([...baseResult.tags, ...pageCtx.detectedTags])),
+      tags: Array.from(
+        new Set([...baseResult.tags, ...pageCtx.detectedTags, ...(aiMeta?.tags ?? [])])
+      ),
       metadata_status: hasUsefulData ? "fetched" : "failed",
     };
   } catch {
+    if (isAiEnrichmentConfigured()) {
+      const aiMeta = await extractGameMetadataWithAI({
+        url: rawUrl,
+        siteName: classified.site_name,
+        currentTitle: baseResult.title,
+        originalMessage,
+      });
+      if (aiMeta?.title) {
+        return {
+          ...baseResult,
+          title: aiMeta.title,
+          platform:
+            baseResult.platform === "Multiplataforma" || baseResult.platform === "Outro"
+              ? aiMeta.platform ?? baseResult.platform
+              : baseResult.platform,
+          title_id: baseResult.title_id || aiMeta.title_id,
+          tags: Array.from(new Set([...baseResult.tags, ...aiMeta.tags])),
+          metadata_status: "fetched",
+        };
+      }
+    }
     return baseResult;
   }
 }

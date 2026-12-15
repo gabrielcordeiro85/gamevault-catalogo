@@ -1,5 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/admin-auth";
+import {
+  extractGameMetadataWithAI,
+  isAiEnrichmentConfigured,
+} from "@/lib/ai-title-extractor";
 import { getDb } from "@/lib/db";
 import { fetchUrlMetadata } from "@/lib/metadata";
 import type { CatalogItem } from "@/lib/types";
@@ -63,22 +67,51 @@ export async function POST(request: NextRequest) {
           item.original_message ?? undefined
         );
 
+        let aiFallback: Awaited<ReturnType<typeof extractGameMetadataWithAI>> =
+          null;
+        if (
+          isAiEnrichmentConfigured() &&
+          (meta.metadata_status === "failed" ||
+            isGenericHosterTitle(meta.title)) &&
+          (isGenericHosterTitle(item.title) ||
+            item.title.toLowerCase().endsWith("— link") ||
+            Boolean(item.original_message))
+        ) {
+          aiFallback = await extractGameMetadataWithAI({
+            url: item.url,
+            siteName: item.site_name,
+            currentTitle: item.title,
+            originalMessage: item.original_message,
+          });
+        }
+
+        const candidateTitle =
+          aiFallback?.title ??
+          (meta.metadata_status === "fetched" ? meta.title : "");
+
         const nextTitle =
-          meta.metadata_status === "fetched" &&
-          meta.title &&
-          !shouldKeepExistingTitle(item, meta.title)
-            ? meta.title
+          candidateTitle && !shouldKeepExistingTitle(item, candidateTitle)
+            ? candidateTitle
             : item.title;
 
         const mergedTags = Array.from(
-          new Set([...item.tags, ...meta.tags])
+          new Set([
+            ...item.tags,
+            ...meta.tags,
+            ...(aiFallback?.tags ?? []),
+          ])
         );
+
+        const resolvedPlatform =
+          meta.platform !== "Multiplataforma" && meta.platform !== "Outro"
+            ? meta.platform
+            : aiFallback?.platform ?? meta.platform;
 
         const nextPlatform =
           (item.platform === "Multiplataforma" || item.platform === "Outro") &&
-          meta.platform !== "Multiplataforma" &&
-          meta.platform !== "Outro"
-            ? meta.platform
+          resolvedPlatform !== "Multiplataforma" &&
+          resolvedPlatform !== "Outro"
+            ? resolvedPlatform
             : item.platform;
 
         const updated = await db.updateItem(item.id, {
@@ -88,10 +121,11 @@ export async function POST(request: NextRequest) {
           site_name: meta.site_name || item.site_name,
           platform: nextPlatform,
           price_info: item.price_info || meta.price_info,
-          title_id: item.title_id || meta.title_id,
+          title_id: item.title_id || meta.title_id || aiFallback?.title_id || null,
           file_size: item.file_size || meta.file_size,
           tags: mergedTags,
-          metadata_status: meta.metadata_status,
+          metadata_status:
+            aiFallback?.title ? "fetched" : meta.metadata_status,
         });
 
         return updated;
