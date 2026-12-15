@@ -66,6 +66,82 @@ export function isYouTubeUrl(rawUrl: string): boolean {
   }
 }
 
+const TWITTER_HOSTS = new Set([
+  "x.com",
+  "twitter.com",
+  "mobile.twitter.com",
+  "t.co",
+  "fxtwitter.com",
+  "vxtwitter.com",
+  "fixupx.com",
+  "twittpr.com",
+]);
+
+const AD_OR_PROPAGANDA_HOSTS = [
+  "linkvertise.com",
+  "loot-link.com",
+  "lootlinks.com",
+  "ouo.io",
+  "ouo.press",
+  "adf.ly",
+  "shrinkme.io",
+  "exe.io",
+  "bc.vc",
+  "sub2unlock.com",
+  "stfly.me",
+  "instagram.com",
+  "tiktok.com",
+  "kwai.com",
+  "facebook.com",
+  "fb.com",
+  "fb.watch",
+  "threads.net",
+  "mercadolivre.com.br",
+  "mercadolivre.com",
+  "mercadopago.com",
+  "shopee.com.br",
+  "s.shopee.com.br",
+  "amzn.to",
+  "aliexpress.com",
+  "s.click.aliexpress.com",
+];
+
+export function isTwitterUrl(rawUrl: string): boolean {
+  try {
+    const parsed = new URL(rawUrl.trim());
+    const host = parsed.hostname.toLowerCase().replace(/^www\./, "");
+    return (
+      TWITTER_HOSTS.has(host) ||
+      host.endsWith(".twitter.com") ||
+      host.endsWith(".x.com")
+    );
+  } catch {
+    return /(?:^|\/\/)(?:www\.)?(?:x\.com|twitter\.com|t\.co|fxtwitter\.com|vxtwitter\.com)\b/i.test(
+      rawUrl
+    );
+  }
+}
+
+export function isAdOrPropagandaUrl(rawUrl: string): boolean {
+  try {
+    const parsed = new URL(rawUrl.trim());
+    const host = parsed.hostname.toLowerCase().replace(/^www\./, "");
+    return AD_OR_PROPAGANDA_HOSTS.some(
+      (domain) => host === domain || host.endsWith(`.${domain}`)
+    );
+  } catch {
+    return false;
+  }
+}
+
+export function isExcludedCatalogUrl(rawUrl: string): boolean {
+  return (
+    isYouTubeUrl(rawUrl) ||
+    isTwitterUrl(rawUrl) ||
+    isAdOrPropagandaUrl(rawUrl)
+  );
+}
+
 export function normalizeUrl(rawUrl: string): string {
   const trimmed = rawUrl.trim();
   const parsed = new URL(trimmed);

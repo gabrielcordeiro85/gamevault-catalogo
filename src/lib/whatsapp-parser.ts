@@ -7,8 +7,8 @@ import {
   deriveFallbackTitle,
   extractContextMetadata,
   extractRequestedGameFromText,
+  isExcludedCatalogUrl,
   isNoiseOrConversationalLine,
-  isYouTubeUrl,
   normalizeUrl,
   scoreTitleQuality,
 } from "./url-utils";
@@ -389,7 +389,7 @@ function buildEntriesFromMessages(messages: RawMessage[]): {
       const localBlock = msg.text.slice(prevEnd, matchStart).trim();
       const cleanedUrl = stripTrailingPunctuation(rawMatch);
 
-      if (isYouTubeUrl(cleanedUrl)) {
+      if (isExcludedCatalogUrl(cleanedUrl)) {
         continue;
       }
 
@@ -420,6 +420,9 @@ function buildEntriesFromMessages(messages: RawMessage[]): {
       }
 
       const classified = classifyUrl(cleanedUrl);
+      if (classified.category === "Notícia / Guia") {
+        continue;
+      }
       const ctx = extractContextMetadata(localBlock, cleanedUrl);
       const headerCtx =
         !ctx.detectedPlatform && messageHeader
