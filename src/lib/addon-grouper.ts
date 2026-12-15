@@ -359,6 +359,36 @@ function dedupeKey(url: string): string {
   return url.trim().toLowerCase().replace(/\/+$/, "");
 }
 
+function getUrlHost(rawUrl: string): string {
+  try {
+    return new URL(rawUrl).hostname.toLowerCase().replace(/^www\./, "");
+  } catch {
+    return "";
+  }
+}
+
+export function extractPartInfo(
+  title: string
+): { baseTitle: string; baseKey: string; partNum: number } | null {
+  const trimmed = title.trim();
+  const match = trimmed.match(
+    /^(.*?)\s*(?:\(\s*(?:parte?|p)\s*0*(\d{1,3})\s*\)|[-–—.\s]+(?:parte?|p)\.?0*(\d{1,3}))\s*$/i
+  );
+  if (!match) return null;
+
+  const numStr = match[2] ?? match[3];
+  const partNum = Number(numStr);
+  if (!Number.isFinite(partNum) || partNum < 1) return null;
+
+  const baseTitle = (match[1] ?? "")
+    .replace(/[-–—.\s]+$/, "")
+    .trim();
+  const baseKey = baseTitle.toLowerCase().replace(/\s+/g, " ");
+  if (!baseKey) return null;
+
+  return { baseTitle, baseKey, partNum };
+}
+
 export function consolidateEntries<T extends AddonMergeable>(
   entries: T[]
 ): ConsolidateResult<T> {
@@ -368,11 +398,91 @@ export function consolidateEntries<T extends AddonMergeable>(
     extra_links: [...(e.extra_links ?? [])],
   }));
 
+  const absorbedIndices = new Set<number>();
+  const changedBaseIndices = new Set<number>();
+  const details: ConsolidateResult<T>["details"] = [];
+
+  // 0. Group multi-part items (part1..partN, Part.01..Part.05, (Parte 01)..(Parte 11))
+  const partGroups = new Map<
+    string,
+    Array<{ idx: number; baseTitle: string; partNum: number }>
+  >();
+
+  for (let i = 0; i < working.length; i++) {
+    const item = working[i];
+    if (detectAddonInfo(item.title)) continue;
+    const partInfo = extractPartInfo(item.title);
+    if (!partInfo) continue;
+
+    const host = getUrlHost(item.url);
+    const tidKey = item.title_id ? item.title_id.toUpperCase() : "";
+    const groupKey = tidKey
+      ? `tid:${tidKey}|base:${partInfo.baseKey}|host:${host}`
+      : `base:${partInfo.baseKey}|plat:${item.platform.toLowerCase()}|host:${host}`;
+
+    const arr = partGroups.get(groupKey) ?? [];
+    arr.push({ idx: i, baseTitle: partInfo.baseTitle, partNum: partInfo.partNum });
+    partGroups.set(groupKey, arr);
+  }
+
+  for (const group of partGroups.values()) {
+    if (group.length < 2) continue;
+    group.sort((a, b) => a.partNum - b.partNum);
+
+    const parentEntry = group[0];
+    const parent = working[parentEntry.idx];
+    const seenUrls = new Set<string>([
+      dedupeKey(parent.normalized_url || parent.url),
+      ...parent.extra_links.map((l) => dedupeKey(l.url)),
+    ]);
+
+    if (parentEntry.baseTitle.length >= 2) {
+      parent.title = parentEntry.baseTitle;
+    }
+
+    for (let k = 1; k < group.length; k++) {
+      const partIdx = group[k].idx;
+      const partItem = working[partIdx];
+      const partUrlKey = dedupeKey(partItem.normalized_url || partItem.url);
+      if (!seenUrls.has(partUrlKey)) {
+        seenUrls.add(partUrlKey);
+        parent.extra_links.push({
+          label: `Parte ${group[k].partNum}`,
+          url: partItem.url,
+          kind: "part",
+          ...(partItem.link_status ? { link_status: partItem.link_status } : {}),
+          ...(partItem.link_error ? { link_error: partItem.link_error } : {}),
+          ...(partItem.link_checked_at
+            ? { link_checked_at: partItem.link_checked_at }
+            : {}),
+        });
+      }
+
+      for (const ext of partItem.extra_links ?? []) {
+        const ek = dedupeKey(ext.url);
+        if (!seenUrls.has(ek)) {
+          seenUrls.add(ek);
+          parent.extra_links.push(ext);
+        }
+      }
+
+      parent.tags = Array.from(new Set([...parent.tags, ...partItem.tags]));
+      absorbedIndices.add(partIdx);
+      changedBaseIndices.add(parentEntry.idx);
+      details.push({
+        addonTitle: partItem.title,
+        parentTitle: parent.title,
+        kind: "part",
+      });
+    }
+  }
+
   const addonMeta = new Map<number, AddonInfo>();
   const baseIndices: number[] = [];
   const addonIndices: number[] = [];
 
   for (let i = 0; i < working.length; i++) {
+    if (absorbedIndices.has(i)) continue;
     const info = detectAddonInfo(working[i].title);
     if (info) {
       addonMeta.set(i, info);
@@ -393,10 +503,6 @@ export function consolidateEntries<T extends AddonMergeable>(
       basesByMsg.set(mk, arr);
     }
   }
-
-  const absorbedIndices = new Set<number>();
-  const changedBaseIndices = new Set<number>();
-  const details: ConsolidateResult<T>["details"] = [];
 
   for (const ai of addonIndices) {
     const addon = working[ai];

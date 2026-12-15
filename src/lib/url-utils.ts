@@ -1005,7 +1005,7 @@ export function looksLikeRawFilename(title: string): boolean {
     /^(?:EP|UP|JP|HP)\d{4}-(?:PPSA|CUSA)\d{5}/i.test(t) ||
     /\b(?:PPSA|CUSA|BLUS|BLES)\d{5}\b/i.test(t) ||
     /\b[A-Z]{3,5}\d{5}\b/.test(t) ||
-    /^\[?\d{2}\.\d{3}\.\d{3}\]?$/.test(t) ||
+    /^\[?\d{2}\.\d{3}\.\d{3}\]?(?:\s|$)/.test(t) ||
     /\bv?\d{2}\.\d{2,3}\.\d{3}/i.test(t) ||
     /\b(?:BP\d\.xx|\d\.xx)\b/i.test(t) ||
     /[\[(](?:DLPSGAME|SPSX|PSPKG|BP\d|APR\s*-\s*EMU)/i.test(t) ||
