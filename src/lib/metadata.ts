@@ -3,6 +3,7 @@ import type { SourceType } from "./types";
 import {
   classifyUrl,
   cleanGameFilename,
+  cleanGameTitle,
   deriveFallbackTitle,
   extractContextMetadata,
   extractFilenameTitle,
@@ -103,7 +104,7 @@ function normalizeHosterCandidate(
     return cleanGameFilename(text);
   }
 
-  const cleaned = text.replace(/\s+/g, " ").trim();
+  const cleaned = cleanGameTitle(text.replace(/\s+/g, " ").trim());
   if (cleaned.length < 3 || isGenericHosterTitle(cleaned)) return null;
   return cleaned.slice(0, 140);
 }

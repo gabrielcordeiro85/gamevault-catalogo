@@ -819,6 +819,45 @@ export function extractRequestedGameFromText(text: string): string | null {
   return null;
 }
 
+const KEEP_PAREN_RE =
+  /^(?:ps[1-5]|pc|switch|xbox|mobile|psp|psvita|usa|eur|jpn|pal|ntsc|pt[\s-]?br|dublad[oa]|legendad[oa]|multi\d*|eng|goty|game of the year|definitive edition|complete edition|deluxe edition|ultimate edition|gold edition|director'?s cut|remastered|remake|dlc|update|patch|backport|fix|pkg|fpkg|part(?:e)?\s*\d+|p\d+|v?\d+(?:\.\d+)+|\d{4}|(?:ppsa|cusa|blus|bles|npub|npeb|bcus|bces)\d{5})$/i;
+
+const CHAT_WORDS_IN_PAREN_RE =
+  /\b(?:agora|voc[eê]s|vcs|podem|brincar|galera|pessoal|mano|irm[aã]o|recomendo|funciona|testado|testei|joguei|aqui|pra|para|quem|esse|essa|est[aá]|t[aá]|saiu|cuidado|aten[çc][ãa]o|aviso|obs|nota|dica|baixe|aproveitem|divirtam|obrigad[oa]|valeu|melhor|pior)\b/i;
+
+export function cleanGameTitle(rawTitle: string): string {
+  const trimmed = rawTitle.trim();
+  if (!trimmed) return "";
+
+  const stripped = trimmed
+    .replace(/\(([^)]+)\)/g, (full, inner: string) => {
+      const text = inner.trim();
+      if (!text) return " ";
+      if (/^\d+(?:[.,]\d+)?\s*(?:GB|MB|TB)$/i.test(text)) return " ";
+      if (KEEP_PAREN_RE.test(text)) return full;
+      const words = text.split(/\s+/).filter(Boolean);
+      if (words.length >= 4 || CHAT_WORDS_IN_PAREN_RE.test(text)) {
+        return " ";
+      }
+      return full;
+    })
+    .replace(/\[([^\]]+)\]/g, (full, inner: string) => {
+      const text = inner.trim();
+      if (!text) return " ";
+      if (KEEP_PAREN_RE.test(text)) return full;
+      const words = text.split(/\s+/).filter(Boolean);
+      if (words.length >= 4 || CHAT_WORDS_IN_PAREN_RE.test(text)) {
+        return " ";
+      }
+      return full;
+    })
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/^[-–—:•*|\s]+|[-–—:•*|\s]+$/g, "");
+
+  return stripped.length >= 2 ? stripped : trimmed;
+}
+
 const ARCHIVE_EXT_RE = /\.(?:pkg|rar|zip|7z|iso|nsp|xci|apk)$/i;
 
 export function cleanGameFilename(rawName: string): string | null {
@@ -853,7 +892,10 @@ export function cleanGameFilename(rawName: string): string | null {
     return null;
   }
 
-  return cleaned.length > 100 ? `${cleaned.slice(0, 97).trim()}...` : cleaned;
+  const cleanedTitle = cleanGameTitle(cleaned);
+  return cleanedTitle.length > 100
+    ? `${cleanedTitle.slice(0, 97).trim()}...`
+    : cleanedTitle;
 }
 
 export function extractFilenameTitle(rawUrl: string): string | null {
@@ -964,7 +1006,7 @@ export function deriveFallbackTitle(
         }
       } else {
         const strippedGamePrefix = closestLine.replace(/^(?:Game|Jogo)\s*:\s*/i, "").trim();
-        const finalLine = strippedGamePrefix || closestLine;
+        const finalLine = cleanGameTitle(strippedGamePrefix || closestLine);
         return finalLine.length > 100
           ? `${finalLine.slice(0, 97).trim()}...`
           : finalLine;
@@ -982,21 +1024,23 @@ export function deriveFallbackTitle(
       !isNoiseOrConversationalLine(messageHeader) &&
       !messageHeader.toLowerCase().includes(hashHint.toLowerCase())
     ) {
-      return `${messageHeader} (${hashHint})`.slice(0, 100);
+      return `${cleanGameTitle(messageHeader)} (${hashHint})`.slice(0, 100);
     }
     return `${hashHint} (${classified.site_name})`;
   }
 
   if (messageHeader && !isNoiseOrConversationalLine(messageHeader)) {
-    return messageHeader.length > 100
-      ? `${messageHeader.slice(0, 97).trim()}...`
-      : messageHeader;
+    const cleanedHeader = cleanGameTitle(messageHeader);
+    return cleanedHeader.length > 100
+      ? `${cleanedHeader.slice(0, 97).trim()}...`
+      : cleanedHeader;
   }
 
   if (prevMessageHint && !isNoiseOrConversationalLine(prevMessageHint)) {
-    return prevMessageHint.length > 100
-      ? `${prevMessageHint.slice(0, 97).trim()}...`
-      : prevMessageHint;
+    const cleanedPrev = cleanGameTitle(prevMessageHint);
+    return cleanedPrev.length > 100
+      ? `${cleanedPrev.slice(0, 97).trim()}...`
+      : cleanedPrev;
   }
 
   try {

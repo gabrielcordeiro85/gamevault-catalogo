@@ -3,6 +3,7 @@ import { consolidateEntries } from "./addon-grouper";
 import type { ParsedLinkEntry } from "./types";
 import {
   classifyUrl,
+  cleanGameTitle,
   cleanMessageText,
   deriveFallbackTitle,
   extractContextMetadata,
@@ -442,9 +443,10 @@ function buildEntriesFromMessages(messages: RawMessage[]): {
         lookaheadHint &&
         scoreTitleQuality(title, classified.site_name) <= 35
       ) {
-        title = lookaheadHint.length > 100
-          ? `${lookaheadHint.slice(0, 97).trim()}...`
-          : lookaheadHint;
+        const cleanedLookahead = cleanGameTitle(lookaheadHint);
+        title = cleanedLookahead.length > 100
+          ? `${cleanedLookahead.slice(0, 97).trim()}...`
+          : cleanedLookahead;
         usedLookahead = true;
       }
 

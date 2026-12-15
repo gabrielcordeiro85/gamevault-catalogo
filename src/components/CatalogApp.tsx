@@ -9,6 +9,7 @@ import React, {
 } from "react";
 import {
   AlertTriangle,
+  CheckSquare,
   Download,
   FileSpreadsheet,
   Flag,
@@ -29,6 +30,7 @@ import {
   Search,
   ShieldCheck,
   Sparkles,
+  Trash2,
   Upload,
   X,
 } from "lucide-react";
@@ -125,6 +127,8 @@ export default function CatalogApp({
   });
   const validateStopRef = useRef(false);
   const [isConsolidating, setIsConsolidating] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [isBulkDeleting, setIsBulkDeleting] = useState(false);
 
   const showToast = useCallback((msg: string) => {
     setToastMsg(msg);
@@ -316,6 +320,101 @@ export default function CatalogApp({
   const handlePauseLinkValidation = () => {
     validateStopRef.current = true;
     setIsValidatingLinks(false);
+  };
+
+  const toggleSelectItem = useCallback((item: CatalogItem) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(item.id)) {
+        next.delete(item.id);
+      } else {
+        next.add(item.id);
+      }
+      return next;
+    });
+  }, []);
+
+  const handleSelectAllVisible = () => {
+    setSelectedIds(new Set(items.map((item) => item.id)));
+  };
+
+  const handleClearSelection = () => {
+    setSelectedIds(new Set());
+  };
+
+  const handleBulkDeleteBroken = async () => {
+    const brokenCount = facets.linkHealthCounts?.broken ?? 0;
+    if (isBulkDeleting || brokenCount === 0) return;
+    const confirmed = window.confirm(
+      `Excluir permanentemente todos os ${brokenCount} item(ns) marcados com link quebrado?`
+    );
+    if (!confirmed) return;
+
+    setIsBulkDeleting(true);
+    try {
+      const res = await fetch("/api/items/bulk-delete", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ link_status: "broken" }),
+      });
+      const data = (await res.json()) as {
+        deletedCount?: number;
+        error?: string;
+      };
+      if (!res.ok) {
+        throw new Error(data.error || "Falha ao excluir links quebrados.");
+      }
+      setSelectedIds(new Set());
+      if (linkStatusFilter === "broken") {
+        setLinkStatusFilter("all");
+      }
+      await fetchItems(1, false);
+      showToast(
+        `${data.deletedCount ?? 0} item(ns) com link quebrado excluído(s).`
+      );
+    } catch (err) {
+      showToast(
+        err instanceof Error ? err.message : "Erro ao excluir links quebrados."
+      );
+    } finally {
+      setIsBulkDeleting(false);
+    }
+  };
+
+  const handleBulkDeleteSelected = async () => {
+    if (isBulkDeleting || selectedIds.size === 0) return;
+    const count = selectedIds.size;
+    const confirmed = window.confirm(
+      `Excluir permanentemente ${count} item(ns) selecionado(s)?`
+    );
+    if (!confirmed) return;
+
+    setIsBulkDeleting(true);
+    try {
+      const res = await fetch("/api/items/bulk-delete", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ids: Array.from(selectedIds) }),
+      });
+      const data = (await res.json()) as {
+        deletedCount?: number;
+        error?: string;
+      };
+      if (!res.ok) {
+        throw new Error(data.error || "Falha ao excluir itens selecionados.");
+      }
+      setSelectedIds(new Set());
+      await fetchItems(1, false);
+      showToast(`${data.deletedCount ?? 0} item(ns) excluído(s) em lote.`);
+    } catch (err) {
+      showToast(
+        err instanceof Error
+          ? err.message
+          : "Erro ao excluir itens selecionados."
+      );
+    } finally {
+      setIsBulkDeleting(false);
+    }
   };
 
   const handleConsolidateAddons = async () => {
@@ -665,6 +764,22 @@ export default function CatalogApp({
                     >
                       <RefreshCw className="h-3.5 w-3.5" />
                       Revalidar quebrados
+                    </button>
+                  ) : null}
+
+                  {(facets.linkHealthCounts?.broken ?? 0) > 0 ? (
+                    <button
+                      type="button"
+                      onClick={() => void handleBulkDeleteBroken()}
+                      disabled={isBulkDeleting}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-rose-500/50 bg-rose-600/20 px-3.5 py-2 text-xs font-semibold text-rose-200 hover:bg-rose-600/35 disabled:opacity-50"
+                    >
+                      {isBulkDeleting ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <Trash2 className="h-3.5 w-3.5" />
+                      )}
+                      Excluir quebrados ({facets.linkHealthCounts?.broken ?? 0})
                     </button>
                   ) : null}
                   <button
@@ -1040,6 +1155,61 @@ export default function CatalogApp({
               </div>
             </section>
 
+            {/* Bulk Selection Action Bar */}
+            {isAdmin &&
+            (selectedIds.size > 0 ||
+              (linkStatusFilter === "broken" && items.length > 0)) ? (
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-rose-500/40 bg-rose-950/25 px-4 py-2.5">
+                <div className="flex items-center gap-2 text-xs font-medium text-rose-100">
+                  <CheckSquare className="h-4 w-4 text-rose-300" />
+                  {selectedIds.size > 0 ? (
+                    <span>
+                      <strong>{selectedIds.size}</strong> item(ns) selecionado(s)
+                    </span>
+                  ) : (
+                    <span>
+                      Selecione os cards que deseja excluir ou exclua todos os links quebrados.
+                    </span>
+                  )}
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  {items.length > 0 && selectedIds.size < items.length ? (
+                    <button
+                      type="button"
+                      onClick={handleSelectAllVisible}
+                      className="rounded-xl border border-slate-700 bg-[#161D2C] px-3 py-1.5 text-xs font-semibold text-slate-200 hover:border-slate-500"
+                    >
+                      Selecionar visíveis ({items.length})
+                    </button>
+                  ) : null}
+                  {selectedIds.size > 0 ? (
+                    <>
+                      <button
+                        type="button"
+                        onClick={handleClearSelection}
+                        className="rounded-xl border border-slate-700 bg-[#161D2C] px-3 py-1.5 text-xs font-semibold text-slate-300 hover:border-slate-500"
+                      >
+                        Limpar seleção
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void handleBulkDeleteSelected()}
+                        disabled={isBulkDeleting}
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-rose-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-rose-500 disabled:opacity-50"
+                      >
+                        {isBulkDeleting ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        ) : (
+                          <Trash2 className="h-3.5 w-3.5" />
+                        )}
+                        Excluir selecionados ({selectedIds.size})
+                      </button>
+                    </>
+                  ) : null}
+                </div>
+              </div>
+            ) : null}
+
             {/* Items Grid or List */}
             {isLoadingList ? (
               <div className="flex items-center justify-center py-20 text-slate-400">
@@ -1074,6 +1244,8 @@ export default function CatalogApp({
                       item={item}
                       viewMode={viewMode}
                       canEdit={isAdmin}
+                      isSelected={selectedIds.has(item.id)}
+                      onToggleSelect={toggleSelectItem}
                       onOpenDetail={setSelectedItem}
                       onToggleFavorite={handleToggleFavorite}
                       onUpdateStatus={handleUpdateStatus}

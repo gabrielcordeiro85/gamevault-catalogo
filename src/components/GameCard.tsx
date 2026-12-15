@@ -5,6 +5,7 @@ import Link from "next/link";
 import {
   AlertTriangle,
   Calendar,
+  Check,
   Download,
   ExternalLink,
   Flag,
@@ -31,6 +32,8 @@ interface GameCardProps {
   item: CatalogItem;
   viewMode: "grid" | "list";
   canEdit: boolean;
+  isSelected?: boolean;
+  onToggleSelect?: (item: CatalogItem) => void;
   onOpenDetail: (item: CatalogItem) => void;
   onToggleFavorite: (item: CatalogItem) => void;
   onUpdateStatus: (item: CatalogItem, status: ItemStatus) => void;
@@ -167,6 +170,8 @@ const GameCard = memo(function GameCard({
   item,
   viewMode,
   canEdit,
+  isSelected = false,
+  onToggleSelect,
   onOpenDetail,
   onToggleFavorite,
   onUpdateStatus,
@@ -182,11 +187,28 @@ const GameCard = memo(function GameCard({
     return (
       <article
         className={`group flex flex-col gap-3 rounded-xl border bg-[#121722] p-3 transition-colors sm:flex-row sm:items-center ${
-          isBroken
-            ? "border-rose-500/45 hover:border-rose-400/70 hover:bg-[#181420]"
-            : "border-slate-800/80 hover:border-indigo-500/40 hover:bg-[#151C2A]"
+          isSelected
+            ? "border-rose-400 ring-2 ring-rose-500/40"
+            : isBroken
+              ? "border-rose-500/45 hover:border-rose-400/70 hover:bg-[#181420]"
+              : "border-slate-800/80 hover:border-indigo-500/40 hover:bg-[#151C2A]"
         }`}
       >
+        {canEdit && onToggleSelect ? (
+          <button
+            type="button"
+            onClick={() => onToggleSelect(item)}
+            aria-label={isSelected ? "Desmarcar item" : "Selecionar item para exclusão"}
+            className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-md border transition ${
+              isSelected
+                ? "border-rose-400 bg-rose-600 text-white"
+                : "border-slate-600 bg-[#0A0E16] text-transparent hover:border-slate-400"
+            }`}
+          >
+            <Check className="h-3.5 w-3.5" />
+          </button>
+        ) : null}
+
         <Link
           href={`/jogo/${item.id}`}
           className="relative h-24 w-full shrink-0 overflow-hidden rounded-lg border border-slate-800 sm:h-20 sm:w-36"
@@ -391,9 +413,11 @@ const GameCard = memo(function GameCard({
   return (
     <article
       className={`group flex flex-col overflow-hidden rounded-2xl border bg-[#121722] shadow-lg shadow-black/20 transition-all duration-200 hover:-translate-y-0.5 ${
-        isBroken
-          ? "border-rose-500/45 hover:border-rose-400/70 hover:shadow-rose-950/30"
-          : "border-slate-800/90 hover:border-indigo-500/40 hover:shadow-indigo-950/30"
+        isSelected
+          ? "border-rose-400 ring-2 ring-rose-500/50"
+          : isBroken
+            ? "border-rose-500/45 hover:border-rose-400/70 hover:shadow-rose-950/30"
+            : "border-slate-800/90 hover:border-indigo-500/40 hover:shadow-indigo-950/30"
       }`}
     >
       {/* 16:9 Cover */}
@@ -412,7 +436,25 @@ const GameCard = memo(function GameCard({
         </Link>
 
         {/* Top badges */}
-        <div className="pointer-events-none absolute top-2.5 left-2.5 right-12 flex flex-wrap gap-1.5">
+        <div className="pointer-events-none absolute top-2.5 left-2.5 right-12 flex flex-wrap items-center gap-1.5">
+          {canEdit && onToggleSelect ? (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                onToggleSelect(item);
+              }}
+              aria-label={isSelected ? "Desmarcar item" : "Selecionar item para exclusão"}
+              className={`pointer-events-auto flex h-5 w-5 items-center justify-center rounded-md border backdrop-blur-md transition ${
+                isSelected
+                  ? "border-rose-400 bg-rose-600 text-white"
+                  : "border-slate-500/80 bg-black/60 text-transparent hover:border-white"
+              }`}
+            >
+              <Check className="h-3.5 w-3.5" />
+            </button>
+          ) : null}
           <span
             className={`inline-flex items-center rounded-md border px-2 py-0.5 text-[11px] font-semibold backdrop-blur-md ${sourceMeta.badgeClass}`}
           >
