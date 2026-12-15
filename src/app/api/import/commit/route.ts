@@ -12,7 +12,13 @@ export async function POST(request: NextRequest) {
     if (denied) return denied;
 
     const body = (await request.json()) as {
-      entries?: ParsedLinkEntry[];
+      entries?: Array<
+        ParsedLinkEntry & {
+          description?: string;
+          image_url?: string | null;
+          metadata_status?: "pending" | "fetched" | "failed" | "manual";
+        }
+      >;
       replaceAll?: boolean;
     };
     const entries = Array.isArray(body.entries) ? body.entries : [];
@@ -42,8 +48,8 @@ export async function POST(request: NextRequest) {
         url: entry.url,
         normalized_url: normalized,
         title: entry.title || entry.site_name || "Link do grupo",
-        description: "",
-        image_url: null,
+        description: entry.description ?? "",
+        image_url: entry.image_url ?? null,
         site_name: entry.site_name || "Link",
         source_type: entry.source_type || "other",
         category: entry.category || "Outro",
@@ -60,7 +66,7 @@ export async function POST(request: NextRequest) {
         price_info: null,
         title_id: entry.title_id ?? null,
         file_size: entry.file_size ?? null,
-        metadata_status: "pending",
+        metadata_status: entry.metadata_status ?? (entry.image_url ? "fetched" : "pending"),
       });
     }
 
