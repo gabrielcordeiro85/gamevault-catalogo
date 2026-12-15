@@ -9,6 +9,7 @@ export interface AiLinkAnalysisInput {
   url: string;
   siteName?: string;
   currentTitle?: string;
+  titleId?: string | null;
   originalMessage?: string | null;
   pageTitle?: string | null;
   pageDescription?: string | null;
@@ -48,6 +49,7 @@ function buildPrompt(input: AiLinkAnalysisInput): string {
     url: input.url,
     site_name: input.siteName ?? null,
     current_title: input.currentTitle ?? null,
+    title_id: input.titleId ?? null,
     whatsapp_message: input.originalMessage?.slice(0, 600) ?? null,
     page_title: input.pageTitle?.slice(0, 200) ?? null,
     page_description: input.pageDescription?.slice(0, 350) ?? null,
@@ -147,37 +149,42 @@ export async function extractGameMetadataWithAI(
   const prompt = buildPrompt(input);
 
   if (geminiKey) {
-    try {
-      const model = process.env.AI_MODEL?.trim() || "gemini-2.5-flash";
-      const res = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(geminiKey)}`,
-        {
-          method: "POST",
-          signal: AbortSignal.timeout(6000),
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            contents: [{ parts: [{ text: prompt }] }],
-            generationConfig: {
-              temperature: 0.1,
-              responseMimeType: "application/json",
-            },
-          }),
+    const models = process.env.AI_MODEL?.trim()
+      ? [process.env.AI_MODEL.trim()]
+      : ["gemini-2.5-flash", "gemini-2.0-flash"];
+
+    for (const model of models) {
+      try {
+        const res = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(geminiKey)}`,
+          {
+            method: "POST",
+            signal: AbortSignal.timeout(6000),
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              contents: [{ parts: [{ text: prompt }] }],
+              generationConfig: {
+                temperature: 0.1,
+                responseMimeType: "application/json",
+              },
+            }),
+          }
+        );
+        if (res.ok) {
+          const json = (await res.json()) as {
+            candidates?: Array<{
+              content?: { parts?: Array<{ text?: string }> };
+            }>;
+          };
+          const text = json.candidates?.[0]?.content?.parts?.[0]?.text;
+          if (text) {
+            const parsed = parseJsonResponse(text);
+            if (parsed) return parsed;
+          }
         }
-      );
-      if (res.ok) {
-        const json = (await res.json()) as {
-          candidates?: Array<{
-            content?: { parts?: Array<{ text?: string }> };
-          }>;
-        };
-        const text = json.candidates?.[0]?.content?.parts?.[0]?.text;
-        if (text) {
-          const parsed = parseJsonResponse(text);
-          if (parsed) return parsed;
-        }
+      } catch {
+        // try next model or fall through
       }
-    } catch {
-      // fall through to OpenAI-compatible if configured
     }
   }
 

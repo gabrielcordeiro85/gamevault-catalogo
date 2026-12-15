@@ -722,10 +722,14 @@ const GENERIC_HOSTER_NAMES = [
 const GENERIC_HOSTER_PHRASES_RE =
   /^(?:download\s+file|free\s+file\s+hosting|fast\s+and\s+free\s+file\s+hosting|cloud\s+storage|upload\s+and\s+share|file\s+not\s+found|404\s+not\s+found|arquivo\s+n[ãa]o\s+encontrado|link\s+expirado|file\s+removed|error\s*\d*)$/i;
 
+const GENERIC_HOSTER_DESC_RE =
+  /(?:share\s+large\s+files\s+anonymously|unlimited\s+storage\.\s*no\s+mail\s+required|download\s+it\s+free\s+on\s+akirabox)/i;
+
 export function isGenericHosterTitle(title: string): boolean {
   const cleaned = title.replace(/\s+/g, " ").trim().toLowerCase();
   if (!cleaned) return true;
   if (GENERIC_HOSTER_PHRASES_RE.test(cleaned)) return true;
+  if (GENERIC_HOSTER_DESC_RE.test(cleaned)) return true;
 
   return GENERIC_HOSTER_NAMES.some((hoster) => {
     if (cleaned === hoster) return true;
@@ -832,10 +836,22 @@ export function cleanGameTitle(rawTitle: string): string {
   if (!trimmed) return "";
 
   const stripped = trimmed
+    .replace(/\bMK\s*11\b/gi, "Mortal Kombat 11")
+    .replace(/\bMK\s*1\b/gi, "Mortal Kombat 1")
+    .replace(/\bMKONE0*\b/gi, "Mortal Kombat 1")
+    .replace(/(?<=[A-Za-z0-9])\.(?=[A-Za-z0-9])/g, (m, offset, full) => {
+      // Replace dots between words like Street.Fighter.6.PS5 -> Street Fighter 6 PS5, but keep v1.00 / 4.xx
+      const before = full.slice(Math.max(0, offset - 3), offset);
+      const after = full.slice(offset + 1, offset + 4);
+      if (/\d$/.test(before) && /^(?:\d|xx)/i.test(after)) return m;
+      return " ";
+    })
     .replace(/\(([^)]+)\)/g, (full, inner: string) => {
       const text = inner.trim();
       if (!text) return " ";
       if (/^\d+(?:[.,]\d+)?\s*(?:GB|MB|TB)$/i.test(text)) return " ";
+      if (/^(?:PPSA|CUSA|BLUS|BLES|NPUB|NPEB|BCUS|BCES)\d{5}$/i.test(text)) return " ";
+      if (/^v?\d+(?:\.\d+)+$/i.test(text)) return " ";
       if (KEEP_PAREN_RE.test(text)) return full;
       const words = text.split(/\s+/).filter(Boolean);
       if (words.length >= 4 || CHAT_WORDS_IN_PAREN_RE.test(text)) {
@@ -846,6 +862,7 @@ export function cleanGameTitle(rawTitle: string): string {
     .replace(/\[([^\]]+)\]/g, (full, inner: string) => {
       const text = inner.trim();
       if (!text) return " ";
+      if (/^(?:DLPSGAME|SPSX|PSPKG|BP\d\.xx|exfat)/i.test(text)) return " ";
       if (KEEP_PAREN_RE.test(text)) return full;
       const words = text.split(/\s+/).filter(Boolean);
       if (words.length >= 4 || CHAT_WORDS_IN_PAREN_RE.test(text)) {
@@ -853,9 +870,16 @@ export function cleanGameTitle(rawTitle: string): string {
       }
       return full;
     })
+    .replace(/[-–—\s]*(?:PPSA|CUSA|BLUS|BLES)\d{5}(?:\s+\d{2})?/gi, " ")
+    .replace(/[-–—\s]*\bv\d{1,2}\.\d{2,3}(?:\.\d{3})?\b/gi, " ")
+    .replace(/[-–—\s]*\b(?:\d\.xx|BP\d\.xx)\b/gi, " ")
+    .replace(/[-–—\s]*\b(?:Compressed|exfat)\b/gi, " ")
+    .replace(/\s+\bPS5\b(?=\s*[-–—]|$)/gi, " ")
     .replace(/\s+/g, " ")
     .trim()
-    .replace(/^[-–—:•*|\s]+|[-–—:•*|\s]+$/g, "");
+    .replace(/^[-–—:•*|\s]+|[-–—:•*|\s]+$/g, "")
+    .replace(/\s*[-–—]\s*$/g, "")
+    .trim();
 
   return stripped.length >= 2 ? stripped : trimmed;
 }
@@ -962,10 +986,28 @@ export function isTitleIdOnlyTitle(title: string): boolean {
 export function looksLikeRawFilename(title: string): boolean {
   const t = title.trim();
   return (
-    /\.(?:pkg|rar|zip|7z|iso|nsp|xci|apk)$/i.test(t) ||
+    /\.(?:pkg|rar|zip|7z|iso|nsp|xci|apk|exfat)$/i.test(t) ||
     /^(?:EP|UP|JP|HP)\d{4}-(?:PPSA|CUSA)\d{5}/i.test(t) ||
-    /_(?:PPSA|CUSA)\d{5}_/i.test(t) ||
+    /\b(?:PPSA|CUSA|BLUS|BLES)\d{5}\b/i.test(t) ||
+    /\bv\d{2}\.\d{2,3}/i.test(t) ||
+    /\b(?:BP\d\.xx|\d\.xx)\b/i.test(t) ||
+    /\[(?:DLPSGAME|SPSX|PSPKG|BP\d)/i.test(t) ||
+    /\b(?:PS5JBPINAS|MKONE0+|Compressed)\b/i.test(t) ||
     (t.includes("_") && !t.includes(" "))
+  );
+}
+
+export function isMessyGameTitle(title: string): boolean {
+  const t = title.trim();
+  return (
+    t.toLowerCase().endsWith("— link") ||
+    t.toLowerCase().startsWith("http") ||
+    isGenericHosterTitle(t) ||
+    isTitleIdOnlyTitle(t) ||
+    looksLikeRawFilename(t) ||
+    isNoiseOrConversationalLine(t) ||
+    /^(?:MK\s*11|MK\s*1|SF\s*6)$/i.test(t) ||
+    /n[ãa]o\s+sei/i.test(t)
   );
 }
 

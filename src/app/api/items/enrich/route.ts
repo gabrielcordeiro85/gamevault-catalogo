@@ -9,13 +9,20 @@ import { getDb } from "@/lib/db";
 import { fetchUrlMetadata } from "@/lib/metadata";
 import type { CatalogItem } from "@/lib/types";
 import {
+  cleanGameTitle,
   isGenericHosterTitle,
+  isMessyGameTitle,
   isTitleIdOnlyTitle,
   looksLikeRawFilename,
   scoreTitleQuality,
 } from "@/lib/url-utils";
 
 export const dynamic = "force-dynamic";
+
+function isBadCachedCover(url: string | null | undefined): boolean {
+  if (!url) return true;
+  return /(?:vekoma|mk1101)/i.test(url);
+}
 
 function shouldKeepExistingTitle(item: CatalogItem, fetchedTitle: string): boolean {
   const trimmedFetched = fetchedTitle.trim();
@@ -28,15 +35,7 @@ function shouldKeepExistingTitle(item: CatalogItem, fetchedTitle: string): boole
     return true;
   }
 
-  const currentLower = item.title.toLowerCase();
-  const currentNeedsFix =
-    currentLower.endsWith("— link") ||
-    currentLower.startsWith("http") ||
-    isGenericHosterTitle(item.title) ||
-    isTitleIdOnlyTitle(item.title) ||
-    looksLikeRawFilename(item.title);
-
-  if (currentNeedsFix) {
+  if (isMessyGameTitle(item.title)) {
     return false;
   }
 
@@ -78,10 +77,9 @@ export async function POST(request: NextRequest) {
         for (const it of res.items) {
           if (excludeSet.has(it.id)) continue;
           const needsAttention =
-            !it.image_url ||
-            isTitleIdOnlyTitle(it.title) ||
-            isGenericHosterTitle(it.title) ||
-            it.title.toLowerCase().endsWith("— link") ||
+            isBadCachedCover(it.image_url) ||
+            isMessyGameTitle(it.title) ||
+            (it.description && isGenericHosterTitle(it.description)) ||
             (it.source_type === "download" && it.platform === "Multiplataforma");
           if (needsAttention) {
             candidates.push(it);
@@ -106,11 +104,7 @@ export async function POST(request: NextRequest) {
 
     const results = await Promise.allSettled(
       targets.map(async (item) => {
-        const itemNeedsTitleFix =
-          isGenericHosterTitle(item.title) ||
-          isTitleIdOnlyTitle(item.title) ||
-          looksLikeRawFilename(item.title) ||
-          item.title.toLowerCase().endsWith("— link");
+        const itemNeedsTitleFix = isMessyGameTitle(item.title);
 
         const meta = await fetchUrlMetadata(
           item.url,
@@ -119,26 +113,34 @@ export async function POST(request: NextRequest) {
 
         let aiFallback: Awaited<ReturnType<typeof extractGameMetadataWithAI>> =
           null;
-        if (
-          isAiEnrichmentConfigured() &&
-          itemNeedsTitleFix &&
-          (meta.metadata_status === "failed" ||
-            isGenericHosterTitle(meta.title) ||
-            isTitleIdOnlyTitle(meta.title) ||
-            looksLikeRawFilename(meta.title) ||
-            isTitleIdOnlyTitle(item.title))
-        ) {
+        if (isAiEnrichmentConfigured() && itemNeedsTitleFix) {
           aiFallback = await extractGameMetadataWithAI({
             url: item.url,
             siteName: item.site_name,
             currentTitle: item.title,
+            titleId: item.title_id || meta.title_id,
             originalMessage: item.original_message,
+            pageTitle: meta.title,
+            pageDescription: meta.description,
           });
         }
 
+        const cleanedMetaTitle =
+          meta.metadata_status === "fetched" && meta.title
+            ? cleanGameTitle(meta.title)
+            : "";
+        const cleanedCurrentTitle = itemNeedsTitleFix
+          ? cleanGameTitle(item.title)
+          : "";
+
         const candidateTitle =
-          aiFallback?.title ??
-          (meta.metadata_status === "fetched" ? meta.title : "");
+          aiFallback?.title ||
+          (cleanedMetaTitle && !isMessyGameTitle(cleanedMetaTitle)
+            ? cleanedMetaTitle
+            : "") ||
+          (cleanedCurrentTitle && !isMessyGameTitle(cleanedCurrentTitle)
+            ? cleanedCurrentTitle
+            : "");
 
         const nextTitle =
           candidateTitle && !shouldKeepExistingTitle(item, candidateTitle)
@@ -172,14 +174,25 @@ export async function POST(request: NextRequest) {
           nextPlatform = "PS5";
         }
 
-        let nextImageUrl = item.image_url || meta.image_url;
-        if (!nextImageUrl) {
+        let nextImageUrl = isBadCachedCover(item.image_url)
+          ? meta.image_url
+          : item.image_url;
+        if (!nextImageUrl || isBadCachedCover(nextImageUrl)) {
           nextImageUrl = await findAndStoreGameCover(nextTitle, item.id);
         }
 
+        const cleanExistingDesc =
+          item.description && !isGenericHosterTitle(item.description)
+            ? item.description
+            : "";
+        const cleanMetaDesc =
+          meta.description && !isGenericHosterTitle(meta.description)
+            ? meta.description
+            : "";
+
         const updated = await db.updateItem(item.id, {
           title: nextTitle,
-          description: item.description || meta.description,
+          description: cleanExistingDesc || cleanMetaDesc,
           image_url: nextImageUrl,
           site_name: meta.site_name || item.site_name,
           platform: nextPlatform,
