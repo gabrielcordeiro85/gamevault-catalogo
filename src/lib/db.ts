@@ -49,8 +49,15 @@ const CATALOG_EXCLUDE_SQL = [
   "LOWER(url) NOT LIKE '%curseforge.com%'",
   "LOWER(url) NOT LIKE '%gamebanana.com%'",
   "LOWER(url) NOT LIKE '%moddb.com%'",
-  "LOWER(COALESCE(site_name, '')) NOT IN ('youtube', 'x / twitter', 'twitter', 'x', 'nexusmods', 'modrinth', 'curseforge')",
-  "LOWER(COALESCE(category, '')) != 'notícia / guia'",
+  "LOWER(url) NOT LIKE '%://t.me/%'",
+  "LOWER(url) NOT LIKE '%telegram.me%'",
+  "LOWER(url) NOT LIKE '%telegram.dog%'",
+  "LOWER(url) NOT LIKE '%chat.whatsapp.com%'",
+  "LOWER(url) NOT LIKE '%://wa.me/%'",
+  "LOWER(url) NOT LIKE '%discord.gg%'",
+  "LOWER(url) NOT LIKE '%discord.com/invite/%'",
+  "LOWER(COALESCE(site_name, '')) NOT IN ('youtube', 'x / twitter', 'twitter', 'x', 'nexusmods', 'modrinth', 'curseforge', 'telegram', 'whatsapp', 'discord')",
+  "LOWER(COALESCE(category, '')) NOT IN ('notícia / guia', 'grupo / comunidade')",
   "NOT (LOWER(COALESCE(category, '')) = 'mod / ferramenta' AND LOWER(COALESCE(platform, '')) = 'pc')",
 ].join(" AND ")
   .replace(/^/, "(")
@@ -65,6 +72,7 @@ function isHiddenCatalogItem(
   return (
     isExcludedCatalogUrl(item.url) ||
     category === "notícia / guia" ||
+    category === "grupo / comunidade" ||
     (category === "mod / ferramenta" && platform === "pc") ||
     site === "youtube" ||
     site === "x / twitter" ||
@@ -72,7 +80,10 @@ function isHiddenCatalogItem(
     site === "x" ||
     site === "nexusmods" ||
     site === "modrinth" ||
-    site === "curseforge"
+    site === "curseforge" ||
+    site === "telegram" ||
+    site === "whatsapp" ||
+    site === "discord"
   );
 }
 

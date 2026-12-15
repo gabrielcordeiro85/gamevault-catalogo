@@ -191,7 +191,6 @@ export const CATEGORY_OPTIONS = [
   "Mod / Ferramenta",
   "Promoção",
   "Vídeo / Gameplay",
-  "Grupo / Comunidade",
   "Outro",
 ] as const;
 

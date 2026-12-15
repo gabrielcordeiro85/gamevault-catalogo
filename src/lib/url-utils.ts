@@ -111,7 +111,15 @@ const AD_OR_PROPAGANDA_HOSTS = [
   "curseforge.com",
   "gamebanana.com",
   "moddb.com",
+  "t.me",
+  "telegram.me",
+  "telegram.dog",
+  "chat.whatsapp.com",
+  "wa.me",
+  "discord.gg",
 ];
+
+const DISCORD_INVITE_RE = /^https?:\/\/(?:www\.)?discord\.com\/invite\//i;
 
 export function isTwitterUrl(rawUrl: string): boolean {
   try {
@@ -145,7 +153,8 @@ export function isExcludedCatalogUrl(rawUrl: string): boolean {
   return (
     isYouTubeUrl(rawUrl) ||
     isTwitterUrl(rawUrl) ||
-    isAdOrPropagandaUrl(rawUrl)
+    isAdOrPropagandaUrl(rawUrl) ||
+    DISCORD_INVITE_RE.test(rawUrl.trim())
   );
 }
 
