@@ -43,8 +43,8 @@ export default async function HomePage({
       sender:
         initialFilters.sender !== "all" ? initialFilters.sender : undefined,
       sort: (pick("sort") as SortOption) || "sent_desc",
-      page: 1,
-      limit: 48,
+      page: Math.max(1, Number(pick("page") || "1") || 1),
+      limit: 20,
     }),
     isAdminSession(),
   ]);

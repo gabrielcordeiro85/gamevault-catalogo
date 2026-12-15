@@ -29,7 +29,7 @@ export async function GET(request: NextRequest) {
       favorite: sp.get("favorite") === "true",
       sort: sortParam,
       page: Number(sp.get("page") || "1"),
-      limit: Number(sp.get("limit") || "48"),
+      limit: Number(sp.get("limit") || "20"),
     });
 
     return NextResponse.json(result);
