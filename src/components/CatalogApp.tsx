@@ -250,6 +250,13 @@ export default function CatalogApp({
           }
 
           if (data.remainingPendingCount === 0 || data.enrichedCount === 0) {
+            if (totalUpdated > 0) {
+              await fetch("/api/items/consolidate-addons", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ dryRun: false }),
+              }).catch(() => null);
+            }
             await fetchItems(1, false);
             break;
           }
