@@ -806,7 +806,9 @@ const NOISE_OR_CHAT_PATTERNS: RegExp[] = [
   /^(?:algu[eé]m|qual|onde|como|quando|por\s*que|pq|cad[eê]|ser[aá]|j[aá]\s+saiu|tem|funciona|pega|roda)\b.*\?\s*$/i,
   /^(?:por[eé]m|mas\s+(?:a\s+vers[ãa]o|o\s+jogo|esse|aqui)|ent[aã]o|na\s+verdade|pelo\s+menos|pior\s+que)\b/i,
   /^(?:tem\s+os\b|se\s+for\b|essa\s+vers[ãa]o\b|melhor\s+.+\s+j[aá]\s+feito|d[aá]\s+uma\s+segurada|preciso\s+testar|t[oô]\s+upando|algu[eé]m\s+lembra)\b/i,
-  /\b(?:tava\s+bugad[oa]|tenta\s+baixar|se\s+funciona\s+pra\s+voc[eê]|avisa\s+(?:a[ií]|aqui|n[oó]s)|pra\s+mim\s+tava|baixei\s+essa|na\s+minha\s+opn)\b/i,
+  /^(?:testa\s+ess[ae]\b|pois\s+essa\s+[eé]\b|tem\s+steam\s+na\s+pasta|olha\s+se\s+o\s+link|a[ií],\s*amigo)/i,
+  /^(?:\[?(?:google\s+drive|google\s+docs)\]?|update|patch)$/i,
+  /\b(?:tava\s+bugad[oa]|tenta\s+baixar|se\s+funciona\s+pra\s+voc[eê]|avisa\s+(?:a[ií]|aqui|n[oó]s)|pra\s+mim\s+tava|baixei\s+essa|na\s+minha\s+opn|minha\s+d[úu]vida\s+tamb[eé]m)\b/i,
   /^[-_=*~•.\s]+$/,
   /^https?:\/\//i,
 ];
@@ -888,6 +890,9 @@ export function cleanGameTitle(rawTitle: string): string {
     .replace(/\bMKONE0*\b/gi, "Mortal Kombat 1")
     .replace(/\bBOTW\b/gi, "The Legend of Zelda Breath of the Wild")
     .replace(/\bOBTS\b/gi, "Orbitals")
+    .replace(/\bGTASANANDREAS\d*\b/gi, "Grand Theft Auto San Andreas")
+    .replace(/\bEASPORTSFC(\d{2,4})\b/gi, "EA Sports FC $1")
+    .replace(/\b(?:UP|EP)\d{4}\s*[-–—]\s*/gi, " ")
     .replace(/(?<=[A-Za-z0-9])\.(?=[A-Za-z0-9])/g, (m, offset, full) => {
       // Replace dots between words like Street.Fighter.6.PS5 -> Street Fighter 6 PS5, but keep v1.00 / 4.xx
       const before = full.slice(Math.max(0, offset - 3), offset);
@@ -912,7 +917,7 @@ export function cleanGameTitle(rawTitle: string): string {
     .replace(/\[([^\]]+)\]/g, (full, inner: string) => {
       const text = inner.trim();
       if (!text) return " ";
-      if (/^(?:DLPSGAME|SPSX|PSPKG|BP\d\.xx|exfat|APR\s*-\s*EMU)/i.test(text)) return " ";
+      if (/^(?:DLPSGAME|SPSX|PSPKG|BP\d\.xx|exfat|APR\s*-\s*EMU|Pedrost|Google\s+Drive|Google\s+Docs)/i.test(text)) return " ";
       if (/^\d{2}\.\d{3}\.\d{3}$/.test(text)) return " ";
       if (/^\d{1,2}\.\d{2}$/.test(text)) return " ";
       if (KEEP_PAREN_RE.test(text)) return full;
@@ -1057,6 +1062,8 @@ export function looksLikeRawFilename(title: string): boolean {
     /\b(?:PS5JBPINAS|MKONE0+|Compressed|FPKG)\b/i.test(t) ||
     /\b\d+(?:[.,]\d+)?\s*(?:GB|MB|TB)\b/i.test(t) ||
     /^[A-Z0-9]{2,5}$/.test(t) ||
+    /^[A-Z]{6,}\d{2,4}$/.test(t) ||
+    /\b(?:UP|EP)\d{4}\s*[-–—]\s*[A-Z0-9]{5,}/i.test(t) ||
     (t.match(/\s+-\s+/g) ?? []).length >= 3 ||
     (t.includes("_") && !t.includes(" "))
   );
