@@ -184,10 +184,22 @@ export const EXTRA_LINK_KIND_COLORS: Record<ExtraLinkKind, string> = {
 };
 
 export const CATEGORY_OPTIONS = [
+  "Ação",
+  "Aventura",
+  "RPG",
+  "Luta",
+  "Tiro / FPS",
+  "Terror",
+  "Esportes",
+  "Corrida",
+  "Plataforma",
+  "Estratégia",
+  "Simulação",
+  "Puzzle",
+  "Indie",
   "Jogo",
   "Download / ROM",
   "Loja / Catálogo",
-  "Indie",
   "Mod / Ferramenta",
   "Promoção",
   "Vídeo / Gameplay",

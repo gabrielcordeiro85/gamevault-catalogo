@@ -34,6 +34,7 @@ import {
   Search,
   ShieldCheck,
   Sparkles,
+  Tag,
   Trash2,
   Upload,
   X,
@@ -131,6 +132,7 @@ export default function CatalogApp({
   });
   const validateStopRef = useRef(false);
   const [isConsolidating, setIsConsolidating] = useState(false);
+  const [isCategorizing, setIsCategorizing] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [isBulkDeleting, setIsBulkDeleting] = useState(false);
 
@@ -483,6 +485,34 @@ export default function CatalogApp({
       );
     } finally {
       setIsConsolidating(false);
+    }
+  };
+
+  const handleCategorizeGenres = async () => {
+    if (isCategorizing) return;
+    setIsCategorizing(true);
+    try {
+      const res = await fetch("/api/items/categorize", { method: "POST" });
+      const data = (await res.json()) as {
+        updatedCount?: number;
+        totalScanned?: number;
+        error?: string;
+      };
+      if (!res.ok) {
+        throw new Error(data.error || "Falha ao organizar gêneros.");
+      }
+      await fetchItems(1, false);
+      showToast(
+        (data.updatedCount ?? 0) > 0
+          ? `${data.updatedCount} jogo(s) organizados em gêneros (Ação, Aventura, RPG, Luta...).`
+          : "Todos os jogos compatíveis já estão com gênero definido."
+      );
+    } catch (err) {
+      showToast(
+        err instanceof Error ? err.message : "Erro ao organizar gêneros."
+      );
+    } finally {
+      setIsCategorizing(false);
     }
   };
 
@@ -839,6 +869,20 @@ export default function CatalogApp({
                     Agrupar DLCs / Updates
                   </button>
 
+                  <button
+                    type="button"
+                    onClick={() => void handleCategorizeGenres()}
+                    disabled={isCategorizing}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-cyan-500/40 bg-cyan-500/15 px-3.5 py-2 text-xs font-semibold text-cyan-200 hover:bg-cyan-500/25 disabled:opacity-50"
+                  >
+                    {isCategorizing ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Tag className="h-3.5 w-3.5" />
+                    )}
+                    Organizar gêneros
+                  </button>
+
                   {isEnriching ? (
                     <button
                       type="button"
@@ -1109,7 +1153,7 @@ export default function CatalogApp({
                   onChange={(e) => setCategoryFilter(e.target.value)}
                   className="rounded-xl border border-slate-700/80 bg-[#0A0E16] px-3 py-2 text-xs text-slate-200 outline-none focus:border-indigo-500 md:col-span-2"
                 >
-                  <option value="all">Todas categorias</option>
+                  <option value="all">Todos os gêneros</option>
                   {facets.categories.map((c) => (
                     <option key={c.value} value={c.value}>
                       {c.value} ({c.count})

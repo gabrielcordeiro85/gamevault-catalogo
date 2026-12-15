@@ -6,6 +6,7 @@ import {
 } from "@/lib/ai-title-extractor";
 import { findAndStoreGameCover } from "@/lib/cover-finder";
 import { getDb } from "@/lib/db";
+import { GAME_GENRE_CATEGORIES, inferGameGenre } from "@/lib/genre-classifier";
 import { fetchUrlMetadata } from "@/lib/metadata";
 import { lookupPlayStationTitleById } from "@/lib/title-id-lookup";
 import type { CatalogItem } from "@/lib/types";
@@ -226,8 +227,21 @@ export async function POST(request: NextRequest) {
             ? meta.description
             : "";
 
+        const inferredCategory =
+          (GAME_GENRE_CATEGORIES.has(item.category) ? item.category : null) ??
+          aiFallback?.category ??
+          (GAME_GENRE_CATEGORIES.has(meta.category) ? meta.category : null) ??
+          inferGameGenre({
+            title: nextTitle,
+            description: cleanExistingDesc || cleanMetaDesc,
+            tags: mergedTags,
+            currentCategory: item.category,
+          }) ??
+          item.category;
+
         const updated = await db.updateItem(item.id, {
           title: nextTitle,
+          category: inferredCategory,
           description: cleanExistingDesc || cleanMetaDesc,
           image_url: nextImageUrl,
           site_name: meta.site_name || item.site_name,

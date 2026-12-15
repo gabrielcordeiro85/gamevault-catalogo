@@ -4,6 +4,7 @@ import {
   isAiEnrichmentConfigured,
 } from "./ai-title-extractor";
 import { findAndStoreGameCover } from "./cover-finder";
+import { inferGameGenre, mapExternalGenreToCategory } from "./genre-classifier";
 import { lookupPlayStationTitleById } from "./title-id-lookup";
 import type { SourceType } from "./types";
 import {
@@ -337,9 +338,22 @@ export async function fetchUrlMetadata(
             .filter((g): g is string => Boolean(g))
             .slice(0, 4);
 
+          const steamMappedGenre =
+            genreTags.map(mapExternalGenreToCategory).find(Boolean) ?? null;
+          const resolvedTitle = cleanText(data.name) || baseResult.title;
+
           return {
             ...baseResult,
-            title: cleanText(data.name) || baseResult.title,
+            title: resolvedTitle,
+            category:
+              steamMappedGenre ??
+              inferGameGenre({
+                title: resolvedTitle,
+                description: data.short_description,
+                tags: genreTags,
+                currentCategory: baseResult.category,
+              }) ??
+              baseResult.category,
             description: cleanText(data.short_description),
             image_url: data.header_image ?? null,
             price_info: data.is_free
@@ -599,9 +613,19 @@ export async function fetchUrlMetadata(
         ? pageCtx.detectedPlatform ?? aiMeta?.platform ?? (baseResult.source_type === "download" ? "PS5" : baseResult.platform)
         : baseResult.platform;
 
+    const detectedGenre =
+      aiMeta?.category ??
+      inferGameGenre({
+        title: resolvedTitle,
+        description: usefulDescription,
+        tags: baseResult.tags,
+        currentCategory: baseResult.category,
+      });
+
     return {
       ...baseResult,
       title: resolvedTitle,
+      category: detectedGenre ?? baseResult.category,
       description: usefulDescription,
       image_url: imageUrl,
       site_name: ogSiteName || baseResult.site_name,
