@@ -444,7 +444,60 @@ export function consolidateEntries<T extends AddonMergeable>(
   }
 
   for (const group of partGroups.values()) {
-    if (group.length < 2) continue;
+    if (group.length === 1) {
+      // Check if there is already a consolidated parent matching this baseKey (e.g. "Akia" with +2 partes + lone "Akia - Part 04")
+      const lone = group[0];
+      const loneItem = working[lone.idx];
+      const loneHost = getUrlHost(loneItem.url);
+      const loneBaseKey = lone.baseTitle.toLowerCase().replace(/\s+/g, " ");
+
+      const existingParentIdx = working.findIndex((candidate, idx) => {
+        if (idx === lone.idx || absorbedIndices.has(idx)) return false;
+        if (detectAddonInfo(candidate.title) || extractPartInfo(candidate.title)) {
+          return false;
+        }
+        const candKey = candidate.title.trim().toLowerCase().replace(/\s+/g, " ");
+        if (candKey !== loneBaseKey) return false;
+        if (loneItem.title_id && candidate.title_id) {
+          return loneItem.title_id.toUpperCase() === candidate.title_id.toUpperCase();
+        }
+        return (
+          candidate.platform.toLowerCase() === loneItem.platform.toLowerCase() &&
+          getUrlHost(candidate.url) === loneHost
+        );
+      });
+
+      if (existingParentIdx >= 0) {
+        const parent = working[existingParentIdx];
+        const seenUrls = new Set<string>([
+          dedupeKey(parent.normalized_url || parent.url),
+          ...parent.extra_links.map((l) => dedupeKey(l.url)),
+        ]);
+        const partUrlKey = dedupeKey(loneItem.normalized_url || loneItem.url);
+        if (!seenUrls.has(partUrlKey)) {
+          parent.extra_links.push({
+            label: `Parte ${lone.partNum}`,
+            url: loneItem.url,
+            kind: "part",
+            ...(loneItem.link_status ? { link_status: loneItem.link_status } : {}),
+            ...(loneItem.link_error ? { link_error: loneItem.link_error } : {}),
+            ...(loneItem.link_checked_at
+              ? { link_checked_at: loneItem.link_checked_at }
+              : {}),
+          });
+        }
+        parent.tags = Array.from(new Set([...parent.tags, ...loneItem.tags]));
+        absorbedIndices.add(lone.idx);
+        changedBaseIndices.add(existingParentIdx);
+        details.push({
+          addonTitle: loneItem.title,
+          parentTitle: parent.title,
+          kind: "part",
+        });
+      }
+      continue;
+    }
+
     group.sort((a, b) => a.partNum - b.partNum);
 
     const parentEntry = group[0];
