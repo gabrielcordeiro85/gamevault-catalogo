@@ -21,7 +21,7 @@ export const dynamic = "force-dynamic";
 
 function isBadCachedCover(url: string | null | undefined): boolean {
   if (!url) return true;
-  return /(?:vekoma|mk1101)/i.test(url);
+  return /(?:vekoma|mk1101|\/apps\/518699\/)/i.test(url);
 }
 
 function shouldKeepExistingTitle(item: CatalogItem, fetchedTitle: string): boolean {

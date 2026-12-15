@@ -28,10 +28,11 @@ function cleanSearchTitle(title: string): string {
 function titleTokensMatch(query: string, candidate: string): boolean {
   const qWords = query
     .toLowerCase()
+    .replace(/[\u00A0\s]+/g, " ")
     .replace(/[^a-z0-9\s]/g, " ")
     .split(/\s+/)
     .filter((w) => w.length >= 2 || /^\d+$/.test(w));
-  const cNorm = ` ${candidate.toLowerCase().replace(/[^a-z0-9\s]/g, " ")} `;
+  const cNorm = ` ${candidate.toLowerCase().replace(/[\u00A0\s]+/g, " ").replace(/[^a-z0-9\s]/g, " ")} `;
   if (qWords.length === 0) return false;
 
   // All numeric tokens in query (e.g. 1, 6, 8, 11) must match exact word boundaries
@@ -61,10 +62,26 @@ async function searchSteamCover(query: string): Promise<string | null> {
       items?: Array<{ id?: number; name?: string; tiny_image?: string }>;
     };
     const match = (data.items ?? []).find(
-      (item) => item.id && item.name && titleTokensMatch(query, item.name)
+      (item) =>
+        item.id &&
+        item.name &&
+        (!item.tiny_image || item.tiny_image.includes("/apps/")) &&
+        titleTokensMatch(query, item.name)
     );
     if (!match?.id) return null;
-    return `https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/${match.id}/header.jpg`;
+
+    const headerUrl = `https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/${match.id}/header.jpg`;
+    try {
+      const headRes = await fetch(headerUrl, {
+        method: "HEAD",
+        signal: AbortSignal.timeout(4000),
+      });
+      if (headRes.ok) return headerUrl;
+    } catch {
+      // fall back to tiny_image below
+    }
+
+    return match.tiny_image ?? null;
   } catch {
     return null;
   }
