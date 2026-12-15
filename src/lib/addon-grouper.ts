@@ -112,6 +112,14 @@ export function detectAddonInfo(title: string): AddonInfo | null {
     return null;
   }
 
+  if (/^(?:dlcs?(?:\s+pippo|\s+pack|\s+unlocker)?)$/i.test(trimmed)) {
+    return {
+      kind: "dlc",
+      addonLabel: trimmed,
+      baseNameHint: null,
+    };
+  }
+
   // 1. Explicit suffix form: "<Game> — DLC", "<Game> - Update v1.80", "PKG - ASTRO BOT — DLC"
   const suffixMatch = trimmed.match(EXPLICIT_SUFFIX_RE);
   if (suffixMatch) {
