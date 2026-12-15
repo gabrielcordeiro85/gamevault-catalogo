@@ -30,6 +30,9 @@ function isBadCachedCover(
   if (title && /^hades$/i.test(title.trim()) && /\/apps\/1145350\//i.test(url)) {
     return true;
   }
+  if (title && /^black$/i.test(title.trim()) && /\/apps\/362890\//i.test(url)) {
+    return true;
+  }
   return false;
 }
 

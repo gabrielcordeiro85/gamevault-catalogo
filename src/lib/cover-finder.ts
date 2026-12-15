@@ -65,6 +65,14 @@ function titleTokensMatch(query: string, candidate: string): boolean {
     }
   }
 
+  // For single-word queries (e.g. "Black", "Hades", "Doom"), require exact title match (ignoring "(video game)" etc.)
+  if (qWords.length === 1) {
+    const coreWords = cWords.filter(
+      (w) => !/^(?:video|game|ps[2345]|pc|edition)$/i.test(w) && !/^\d{4}$/.test(w)
+    );
+    return coreWords.length === 1 && coreWords[0] === qWords[0];
+  }
+
   const matched = qWords.filter((w) => {
     if (cNorm.includes(` ${w} `)) return true;
     if (w.length >= 5 && w.endsWith("s") && cNorm.includes(` ${w.slice(0, -1)} `)) {
